@@ -97,6 +97,7 @@ button:disabled {
   cursor: default;
 }
 button:focus-visible,
+select:focus-visible,
 summary:focus-visible,
 canvas:focus-visible {
   outline: 2px solid var(--mint);
@@ -110,9 +111,13 @@ canvas:focus-visible {
 #open:hover {
   background: #94f8d4;
 }
-#lang {
-  border-color: transparent;
+#language {
   color: var(--dim);
+  background: var(--bg);
+  border: none;
+  font: inherit;
+  cursor: pointer;
+  padding: 6px 2px;
 }
 nav {
   margin: 24px 0 30px;
@@ -440,13 +445,12 @@ footer {
   }
   .actions {
     gap: 6px;
+    flex-wrap: wrap;
+    font-size: 13px;
   }
   .actions button {
     font-size: 13px;
     padding: 8px 10px;
-  }
-  #lang {
-    padding-inline: 4px;
   }
   .layout {
     display: flex;
@@ -500,6 +504,14 @@ footer {
   }
   .row {
     flex-wrap: wrap;
+  }
+}
+@media (max-width: 370px) {
+  .actions button {
+    padding: 8px;
+  }
+  .actions svg {
+    display: none;
   }
 }
 @media (prefers-reduced-motion: reduce) {

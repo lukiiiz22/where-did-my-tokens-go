@@ -73,7 +73,7 @@ function drawGraph(profile, selected, mode, t) {
         c.fillText(label, x + 6, y + unit / 2 + 4);
       }
     }
-    box(0, 0, w, t('All observations', '全部用量记录') + ' · ' + fmt(totals.total), '#33424d', '#f5ffff');
+    box(0, 0, w, t('allObservations') + ' · ' + fmt(totals.total), '#33424d', '#f5ffff');
     let x = 0;
     events.forEach((e, i) => {
       const total = series.reduce((s, k) => s + e[k], 0);
@@ -94,7 +94,7 @@ function drawGraph(profile, selected, mode, t) {
       x += width;
     });
     c.fillStyle = '#a8b7c3';
-    c.fillText(t('Session → observation → token category', '会话 → 用量记录 → Token 类别'), 1, h - 7);
+    c.fillText(t('hierarchy'), 1, h - 7);
     return boxes;
   }
   const left = 48,
@@ -172,7 +172,7 @@ function drawGraph(profile, selected, mode, t) {
   c.fillText('#' + events.length, w, h - 5);
   if (stride > 1) {
     c.textAlign = 'center';
-    c.fillText(t('Peak per ' + stride + ' records', '每 ' + stride + ' 条取峰值'), left + width / 2, h - 5);
+    c.fillText(t('peakPer', { size: stride }), left + width / 2, h - 5);
   }
   return boxes;
 }
@@ -209,7 +209,14 @@ function saveCard(p) {
   write(p.events.length ? fmt(u.total) : 'Unknown', 830, 337, 92, '#65eac0');
   write('observed tokens', 836, 392, 35);
   write(m.lines ? pct(m.repeated, m.lines) + ' repeated long lines' : 'No comparable text', 836, 525, 31);
-  write(m.steps.length + ' tool results in view', 836, 578, 29, '#bdc9d2', 450);
+  write(
+    m.steps.length + (m.steps.length === 1 ? ' tool result in view' : ' tool results in view'),
+    836,
+    578,
+    29,
+    '#bdc9d2',
+    450,
+  );
   write('Overlap measures repeated text.', 836, 710, 24, '#9fabb9', 420);
   write('Token waste and charges are unknown.', 836, 749, 24, '#9fabb9', 420);
   el.toBlob((blob) => {
@@ -222,18 +229,27 @@ function saveCard(p) {
   });
 }
 
-export function startViewer(initial) {
+export function startViewer(initial, locales) {
   let local = initial.demo ? null : initial,
     p = initial,
-    mode = 'timeline',
-    zh = navigator.language?.startsWith('zh');
+    mode = 'timeline';
   let step = 0,
     other = null,
     index = 0,
     boxes = [],
     attempt = 0,
     activeLoop = 0;
-  const t = (en, cn) => (zh ? cn : en);
+  const language = $('language');
+  for (const [code, strings] of Object.entries(locales)) {
+    const option = new Option(strings.languageName, code, code === 'en');
+    option.lang = code;
+    language.add(option);
+  }
+  language.value = 'en';
+  const t = (key, values = {}) => {
+    const message = locales[language.value][key] ?? locales.en[key];
+    return message.replace(/\{(\w+)\}/g, (_, name) => values[name]);
+  };
   const set = (id, value) => {
     $(id).textContent = value;
   };
@@ -259,24 +275,21 @@ export function startViewer(initial) {
     $('prev').disabled = !event || index === 0;
     $('next').disabled = !event || index === p.events.length - 1;
     $('breakdown').replaceChildren();
-    set(
-      'observation',
-      event ? t('Observation ', '记录 ') + '#' + (index + 1) : t('Usage unknown', '用量未知'),
-    );
+    set('observation', event ? t('observation', { number: index + 1 }) : t('unknown'));
     set('line', event ? 'JSONL L' + event.line : '');
     const kinds = {
-      delta: t('Change in cumulative counters', '累计计数的差值'),
-      last: t('Latest usage snapshot', '最近用量快照'),
-      response: t('Per-response usage', '单次响应记录'),
-      message: t('Reported message usage', '消息用量记录'),
+      delta: t('delta'),
+      last: t('last'),
+      response: t('response'),
+      message: t('message'),
     };
-    set('kind', event ? kinds[event.kind] : t('Only tool results were found.', '仅找到工具返回。'));
+    set('kind', event ? kinds[event.kind] : t('onlyTools'));
     if (event) {
       const rows = [
-        [t('Input', '输入'), fmt(event.fresh + event.read + event.write)],
-        [t('Cache read', '缓存读取'), cache(event)],
-        [t('Uncached input', '未命中缓存'), fmt(event.fresh + event.write)],
-        [t('Output', '输出'), fmt(event.out)],
+        [t('input'), fmt(event.fresh + event.read + event.write)],
+        [t('read'), cache(event)],
+        [t('uncached'), fmt(event.fresh + event.write)],
+        [t('output'), fmt(event.out)],
       ];
       for (const [name, value] of rows) {
         const div = node('div', name);
@@ -292,24 +305,15 @@ export function startViewer(initial) {
       set(
         'compare',
         (prev
-          ? t(
-              shared + ' of ' + result.size + ' long lines also appeared in ' + label(other) + '.',
-              '本次 ' + result.size + ' 行长文本中有 ' + shared + ' 行也出现在 ' + label(other) + '。',
-            )
-          : t(
-              result.repeat + ' of ' + result.size + ' long lines seen earlier.',
-              '本次 ' + result.size + ' 行长文本中有 ' + result.repeat + ' 行此前出现过。',
-            )) +
+          ? t('sharedLines', { shared, count: result.size, other: label(other) })
+          : t('earlierLines', { repeated: result.repeat, count: result.size })) +
           '  JSONL ' +
           line +
-          (event ? t(' · Nearby usage by log order.', ' · 用量按日志先后就近显示。') : ''),
+          (event ? t('nearby') : ''),
       );
     } else {
       set('pair', '');
-      set(
-        'compare',
-        t('Token totals still cover all supported usage records.', '用量统计仍覆盖全部支持的记录。'),
-      );
+      set('compare', t('allRecords'));
     }
     redraw();
   }
@@ -352,127 +356,81 @@ export function startViewer(initial) {
     $('jump').hidden = !run && !p.events.length;
     $('finding').parentElement.parentElement.style.setProperty('--tone', run ? '#ffac7b' : '#65eac0');
     if (run) {
-      set('finding', t('Possible loop', '疑似循环') + '  ·  ' + label(run.start) + '–' + label(run.end));
-      set('jump', loops.length > 1 ? t('Next loop →', '下一个 →') : t('Next pair →', '下一对 →'));
+      set('finding', t('possibleLoop') + '  ·  ' + label(run.start) + '–' + label(run.end));
+      set('jump', loops.length > 1 ? t('nextLoop') : t('nextPair'));
       const score = pct(run.score, 1);
       const lines = [steps[run.start].line, steps[run.end].line];
       const window = p.events.filter((e) => e.line >= lines[0] && e.line <= lines[1]);
-      const extra = window.length
-        ? t(
-            ' ' + fmt(sumUsage(window).total) + ' tokens were logged in this interval.',
-            ' 此区间内记录了 ' + fmt(sumUsage(window).total) + ' 个 Token。',
-          )
-        : '';
+      const extra = window.length ? t('intervalTokens', { tokens: fmt(sumUsage(window).total) }) : '';
       set(
         'advice',
-        t(
-          'Every ' +
-            run.period +
-            ' steps, tool results share ' +
-            score +
-            ' of distinct long lines on average.',
-          '每隔 ' + run.period + ' 步，工具输出的长行集合平均相似度为 ' + score + '。',
-        ) +
+        t(run.period === 1 ? 'eachStep' : 'period', { period: run.period, score }) +
           extra +
-          t(' Check for repeated reads or intentional retries.', ' 请核对是否重复读取，或有意重试。'),
+          t('checkRetries'),
       );
     } else {
-      set(
-        'finding',
-        steps.length >= 6 && p.matrix.lines
-          ? t('No periodic run detected', '未发现周期性重复')
-          : t('Limited overlap evidence', '可比较的工具输出不足'),
-      );
-      set('jump', t('Inspect peak →', '定位峰值 →'));
+      set('finding', steps.length >= 6 && p.matrix.lines ? t('noLoop') : t('limited'));
+      set('jump', t('inspectPeak'));
       const high = p.events[peak()];
       set(
         'advice',
         high
-          ? t(
-              'Largest input excluding cache reads was ' +
-                fmt(high.fresh + high.write) +
-                ' at JSONL line ' +
-                high.line +
-                '. Review that point for context growth.',
-              '未命中缓存的输入峰值为 ' +
-                fmt(high.fresh + high.write) +
-                '，见 JSONL 第 ' +
-                high.line +
-                ' 行。可检查附近是否出现上下文增长。',
-            )
-          : t('Review the available tool results.', '可以逐项检查现有工具返回。'),
+          ? t('largestInput', { tokens: fmt(high.fresh + high.write), line: high.line })
+          : t('reviewResults'),
       );
     }
   }
   function notes() {
     const qualityLabels = {
-      malformed: t('Malformed rows', '无效行'),
-      invalidUsage: t('Invalid usage', '无效计数'),
-      duplicateUsage: t('Repeated or updated readings', '重复或更新的读数'),
-      suppressed: t('Secondary snapshots ignored', '忽略的辅助快照'),
-      resets: t('Counter resets', '计数回退'),
-      noId: t('Usage without stable IDs', '缺少稳定 ID 的用量记录'),
-      skippedResults: t('Oversized or empty results', '过大或无文本的返回'),
-      duplicateResults: t('Repeated result IDs', '重复返回 ID'),
-      omittedBaseline: t('Initial cumulative values excluded', '已排除的初始累计值'),
+      malformed: t('malformed'),
+      invalidUsage: t('invalidUsage'),
+      duplicateUsage: t('duplicateUsage'),
+      suppressed: t('suppressed'),
+      resets: t('resets'),
+      noId: t('noId'),
+      skippedResults: t('skippedResults'),
+      duplicateResults: t('duplicateResults'),
+      omittedBaseline: t('omittedBaseline'),
     };
     const flagged = Object.entries(p.quality).filter(([, n]) => n);
     const compact = p.marks.filter((v) => v.kind === 'compact').length;
     $('notes').querySelector('summary').textContent =
-      t('Evidence & limits', '数据依据与局限') +
+      t('evidence') +
       (flagged.length ? '  ·  ' + flagged.map(([k, n]) => qualityLabels[k] + ' ' + n).join('  /  ') : '');
     const texts = [
-      t(
-        'Usage is reported input plus output. Cache reads are a subset of input. Codex cumulative changes can span multiple requests. The first cumulative snapshot without a corresponding request is a baseline. Claude cache writes and reads are added to fresh input.',
-        '用量为输入与输出之和，缓存读取计入输入。Codex 累计差值可能跨越多次请求。没有单次请求证据的首个累计值只作基线。Claude 输入由普通输入、缓存读取和写入相加。',
-      ),
-      t(
-        'Gold markers show compaction or counter resets. The orange line spans observations inside a candidate loop. Selection links records by nearby JSONL line, without attributing charges to tools. No estimate of subscription quota or wasted tokens.',
-        '金色竖线表示上下文压缩或计数回退。橙线标出疑似循环首尾工具返回之间的用量记录。通过相邻 JSONL 行号联动显示，无法确定单个工具费用、套餐扣费或浪费的 Token 数。',
-      ),
-      t(
-        'Tool results are compared in file order. Each axis uses the same order. The last 128 text results are retained up to 8 Mi UTF-16 units. Each result counts distinct trimmed lines of 24+ units. Brightness shows intersection divided by union. The diagonal is muted.',
-        '两轴按文件顺序排列。保留末尾至多 128 条文本返回，上限 8 Mi 个 UTF-16 单元。单次返回内对去首尾空白后长度至少为 24 单元的行去重。亮度表示交集与并集大小之比。主对角线已淡化。',
-      ),
-      t(
-        'Runs require at least three full cycles and six observations, with periods of 1–12. Every matched pair must share five lines and score at least 60%. Similar outputs can be legitimate. Different commands can produce similar results.',
-        '检测 1 至 12 步的周期，要求至少三个完整周期且共至少六次返回。每对匹配至少共享五行，相似度不低于 60%。不同命令也可能返回相同信息，合理的复查也可能触发提示。',
-      ),
-      t('Compaction markers observed', '已观察到压缩标记') +
-        ' · ' +
-        compact +
-        '    /    ' +
-        t('Earlier results outside the window', '窗口外的较早返回') +
-        ' · ' +
-        p.matrix.offset,
-      t(
-        'Exported images omit text from your transcript, but counts and patterns may still be sensitive. Review before sharing.',
-        '导出图片不包含会话原文，但用量和行为模式也可能敏感，分享前请检查。',
-      ),
+      t('usageNotes'),
+      t('markerNotes'),
+      t('matrixNotes'),
+      t('loopNotes'),
+      t('compactions') + ' · ' + compact + '    /    ' + t('outsideWindow') + ' · ' + p.matrix.offset,
+      t('exportNotes'),
     ];
     $('methods').replaceChildren(...texts.map((text) => node('p', text)));
   }
 
   function render() {
-    document.documentElement.lang = zh ? 'zh-CN' : 'en';
-    document.querySelectorAll('[data-en]').forEach((el) => {
-      el.textContent = t(el.dataset.en, el.dataset.zh);
+    document.documentElement.lang = language.value;
+    document.querySelectorAll('[data-i18n]').forEach((el) => {
+      el.textContent = t(el.dataset.i18n);
     });
-    set('lang', t('中文', 'EN'));
-    set('version', '· 0.1.0');
-    set('drop', t('Drop a JSONL session', '松开以打开会话日志'));
+    for (const id of ['prev', 'next', 'language']) $(id).setAttribute('aria-label', t(id));
+    if (!$('status').hidden) set('status', t($('status').dataset.message));
+    set('drop', t('drop'));
     $('local').hidden = !local;
     for (const key of ['loop', 'steady', 'local']) pressed(key, (p.demo || 'local') === key);
     for (const key of ['timeline', 'flame']) pressed(key, mode === key);
-    set('provider', p.provider + ' / ' + (p.demo ? t('Synthetic', '合成数据') : t('Local file', '本地文件')));
-    set('eventCount', p.events.length + t(' observations', ' 条用量记录'));
+    set('provider', p.provider + ' / ' + (p.demo ? t('synthetic') : t('local')));
+    set(
+      'eventCount',
+      p.events.length === 1 ? t('oneObservation') : t('observations', { count: fmt(p.events.length) }),
+    );
     set('total', p.events.length ? fmt(p.totals.total) : '—');
-    set('units', t('observed tokens', '个已记录 Token'));
+    set('units', t('tokens'));
     const names = {
-      fresh: t('Fresh', '普通输入'),
-      read: t('Cache read', '缓存读取'),
-      write: t('Cache write', '缓存写入'),
-      out: t('Output', '输出'),
+      fresh: t('fresh'),
+      read: t('read'),
+      write: t('write'),
+      out: t('output'),
     };
     $('legend').replaceChildren();
     if (p.events.length)
@@ -483,30 +441,18 @@ export function startViewer(initial) {
         span.append(node('i', ''), document.createTextNode(names[key]), node('b', fmt(p.totals[key])));
         $('legend').append(span);
       }
-    set(
-      'chartLabel',
-      mode === 'timeline' ? t('Log order →', '日志顺序 →') : t('Width = tokens', '宽度 = Token 数'),
-    );
+    set('chartLabel', mode === 'timeline' ? t('logOrder') : t('width'));
     $('emptyGraph').hidden = !!p.totals.total;
-    set('emptyGraph', t('No measurable usage in this file.', '未找到可绘制的用量数据。'));
-    $('graph').setAttribute(
-      'aria-label',
-      t('Token usage. Arrow keys select a record.', 'Token 用量，方向键选择记录。'),
-    );
-    $('grid').setAttribute(
-      'aria-label',
-      t('Tool output similarity. Arrow keys move through results.', '工具输出相似度，方向键浏览。'),
-    );
+    set('emptyGraph', t('emptyGraph'));
+    $('graph').setAttribute('aria-label', t('graphNavigation'));
+    $('grid').setAttribute('aria-label', t('gridNavigation'));
     const m = p.matrix;
-    set('tools', m.steps.length + t(' results', ' 次返回'));
-    set('rate', pct(m.repeated, m.lines) + t(' repeated lines', ' 重复长行'));
+    set('tools', m.steps.length === 1 ? t('oneResult') : t('results', { count: fmt(m.steps.length) }));
+    set('rate', t('repeated', { rate: pct(m.repeated, m.lines) }));
     set('begin', m.steps.length ? label(0) : '');
     set('end', m.steps.length ? label(m.steps.length - 1) : '');
     $('emptyGrid').hidden = m.lines > 0 && m.steps.length > 1;
-    set(
-      'emptyGrid',
-      t('Need two text results with comparable lines.', '需要至少两条具有可比较文本的工具返回。'),
-    );
+    set('emptyGrid', t('emptyGrid'));
     notes();
     finding();
     inspect();
@@ -531,11 +477,16 @@ export function startViewer(initial) {
     render();
   }
 
+  function showStatus(key) {
+    $('status').dataset.message = key;
+    $('status').hidden = false;
+    set('status', t(key));
+  }
+
   async function loadFile(file) {
     if (!file) return;
     const id = ++attempt;
-    $('status').hidden = false;
-    set('status', t('Analyzing locally…', '正在本地分析…'));
+    showStatus('loading');
     try {
       if (file.size > 128 * 1024 * 1024) throw Error('large');
       const result = await readProfile(file.stream());
@@ -544,21 +495,10 @@ export function startViewer(initial) {
       activate(result);
     } catch (e) {
       if (id !== attempt) return;
-      set(
-        'status',
-        e.message === 'large'
-          ? t('Over 128 MiB. Use the CLI for larger files.', '文件超过 128 MiB，请使用 CLI。')
-          : t(
-              'Could not analyze that file. Choose a single supported JSONL session. The previous view is unchanged.',
-              '无法解析该文件，请选择单份支持的 JSONL 会话。保留之前的视图。',
-            ),
-      );
+      showStatus(e.message === 'large' ? 'largeFile' : 'invalidFile');
     }
   }
-  $('lang').onclick = () => {
-    zh = !zh;
-    render();
-  };
+  language.onchange = render;
   $('open').onclick = () => $('file').click();
   $('file').onchange = (e) => {
     loadFile(e.target.files[0]);

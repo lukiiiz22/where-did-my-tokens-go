@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { createProfiler, readProfile } from '../src/profile.js';
 import { demoProfile } from '../src/demo.js';
 import { compareResults, findLoops, similarity } from '../src/metrics.js';
@@ -186,10 +187,34 @@ test('mixed providers or sessions rejected', () => {
 });
 
 test('Unicode across every byte boundary, CRLF and final row without newline', async () => {
-  const rows = [result('a', lines('测试')), result('b', lines('测试'))];
+  const rows = [result('a', lines('Café → 📊')), result('b', lines('Café → 📊'))];
   const buf = Buffer.from(rows.map((v) => JSON.stringify(v)).join('\r\n'));
   const parsed = await readProfile(Array.from(buf, (b) => Uint8Array.of(b)));
   assert.deepEqual(parsed, profile(...rows));
+});
+
+test('standalone viewer defaults to English and displays the package version', async () => {
+  const { version } = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'));
+  const html = await buildReport(demoProfile('loop'));
+  assert.match(html, /<html lang="en">/);
+  assert.match(html, /language\.value = 'en'/);
+  assert.match(html, /"open":"Open JSONL"/);
+  assert.match(html, /"overlap":"Tool output overlap"/);
+  assert.ok(html.includes('wdmtg · ' + version));
+  assert.doesNotMatch(html, /navigator\.languages?|\/\* LOCALES \*\//);
+});
+
+test('offline translations have matching keys and placeholders', async () => {
+  const messages = async (locale) =>
+    JSON.parse(await readFile(new URL(`../viewer/locales/${locale}.json`, import.meta.url), 'utf8'));
+  const en = await messages('en');
+  const translated = await messages('zh-CN');
+  const fields = (text) => (text.match(/\{\w+\}/g) ?? []).sort();
+  assert.deepEqual(Object.keys(translated).sort(), Object.keys(en).sort());
+  for (const [key, text] of Object.entries(en)) {
+    assert.ok(translated[key].trim(), key);
+    assert.deepEqual(fields(translated[key]), fields(text), key);
+  }
 });
 
 test('serialized reports contain no supplied strings from the session', async () => {
