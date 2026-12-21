@@ -2,11 +2,13 @@
 
 **Find the moment your coding agent started repeating itself.** Inspect a Codex or Claude Code session on your own machine. See where input grew, how much was cached, and whether different commands kept returning the same text.
 
-[**Download the offline viewer**](https://github.com/lukiiiz22/where-did-my-tokens-go/releases/latest/download/wdmtg.html) · [How the numbers work](docs/method.md)
+[**Try the interactive demo**](https://lukiiiz22.github.io/where-did-my-tokens-go/) · [**Download the offline viewer**](https://github.com/lukiiiz22/where-did-my-tokens-go/releases/latest/download/wdmtg.html) · [How the numbers work](docs/method.md)
 
 ![The synthetic loop demo. Bright diagonals begin at tool result 13 and recur every four results.](docs/preview.png)
 
 ## Try it in a minute
+
+Can you spot a four-step pattern when both sessions have exactly the same token counts? [Try the two synthetic traces](https://lukiiiz22.github.io/where-did-my-tokens-go/). The online demo uses synthetic data only.
 
 Open the downloaded HTML file in a modern browser. Switch between **Loop demo** and **Steady demo**. Both contain 48 synthetic tool results. One repeats a four-step sequence from result 13 through 48. Click a bright cell to compare two results, or select a usage bar to find its line in the original transcript.
 

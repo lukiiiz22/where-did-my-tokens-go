@@ -2,10 +2,10 @@ import { createProfiler } from './profile.js';
 
 // Generate synthetic rollouts rather than hard-coding the chart. Each fixture
 // passes through the same parsers, counters and recurrence detector as a file.
-export function demoProfile(name = 'loop') {
+export function demoRows(name = 'loop') {
   if (!['loop', 'steady'].includes(name)) throw Error('Unknown demo.');
-  const profiler = createProfiler();
-  const emit = (value) => profiler.push(JSON.stringify(value));
+  const rows = [];
+  const emit = (value) => rows.push(value);
   const item = (payload) => emit({ type: 'response_item', payload });
   emit({ type: 'event_msg', payload: { type: 'user_message' } });
   for (let i = 0; i < 48; i++) {
@@ -30,5 +30,11 @@ export function demoProfile(name = 'loop') {
     item({ type: 'function_call', name: loop || i % 5 ? 'exec_command' : 'apply_patch', call_id: id });
     item({ type: 'function_call_output', call_id: id, output: lines.join('\n') });
   }
+  return rows;
+}
+
+export function demoProfile(name = 'loop') {
+  const profiler = createProfiler();
+  for (const row of demoRows(name)) profiler.push(JSON.stringify(row));
   return { ...profiler.finish(), demo: name };
 }

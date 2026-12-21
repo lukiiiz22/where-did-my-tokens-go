@@ -1,0 +1,784 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'"
+    />
+    <title>Which trace repeats? · Where Did My Tokens Go?</title>
+    <link rel="canonical" href="https://lukiiiz22.github.io/where-did-my-tokens-go/" />
+    <meta
+      name="description"
+      content="Two synthetic Codex sessions have the same token counts and repeated lines. Spot the four-step pattern, then inspect the evidence."
+    />
+    <meta property="og:title" content="Where Did My Tokens Go? Which trace repeats every four steps?" />
+    <meta property="og:type" content="website" />
+    <meta
+      property="og:description"
+      content="The same token counts and tool results, in a different order. Compare two synthetic Codex traces."
+    />
+    <meta property="og:url" content="https://lukiiiz22.github.io/where-did-my-tokens-go/" />
+    <meta property="og:image" content="https://lukiiiz22.github.io/where-did-my-tokens-go/preview.png" />
+    <meta property="og:image:width" content="1280" />
+    <meta property="og:image:height" content="640" />
+    <meta
+      property="og:image:alt"
+      content="Trace A has scattered bright squares. Trace B has stripes that repeat every four tool results."
+    />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" href="data:," />
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      :root {
+        --bg: #0c1014;
+        --line: #2b353c;
+        --fg: #f3f7f7;
+        --mint: #71ebc5;
+        --dim: #aebdca;
+        --gold: #ffaf77;
+        --mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+        color-scheme: dark;
+      }
+      body {
+        margin: 0;
+        color: var(--fg);
+        background: var(--bg);
+        font:
+          16px/1.5 -apple-system,
+          BlinkMacSystemFont,
+          'Segoe UI',
+          sans-serif;
+        -webkit-font-smoothing: antialiased;
+      }
+      a {
+        color: inherit;
+        text-underline-offset: 4px;
+      }
+      button,
+      input {
+        font: inherit;
+        cursor: pointer;
+      }
+      button {
+        color: inherit;
+        background: none;
+        border: none;
+        padding: 0;
+      }
+      button:focus-visible,
+      input:focus-visible,
+      a:focus-visible,
+      summary:focus-visible {
+        outline: 3px solid var(--gold);
+        outline-offset: 5px;
+      }
+      a:hover,
+      button:hover {
+        color: var(--mint);
+      }
+      [hidden] {
+        display: none !important;
+      }
+      header,
+      .nav,
+      .brand,
+      .navlinks,
+      .plotname,
+      .legend,
+      .choice,
+      .revealTop,
+      .controls,
+      .links,
+      footer,
+      .footerInner {
+        display: flex;
+        align-items: center;
+      }
+      header {
+        border-bottom: 1px solid var(--line);
+      }
+      .nav {
+        max-width: 1256px;
+        width: 100%;
+        margin: auto;
+        min-height: 68px;
+        justify-content: space-between;
+        padding: 0 4%;
+      }
+      .brand {
+        gap: 9px;
+        letter-spacing: -0.9px;
+        font-size: 21px;
+        font-weight: 730;
+      }
+      .brand b {
+        color: var(--mint);
+      }
+      .brand svg {
+        color: var(--mint);
+      }
+      .navlinks {
+        gap: 25px;
+        font-size: 14px;
+        font-weight: 550;
+      }
+      .navlinks a,
+      .primary,
+      .brand {
+        text-decoration: none;
+      }
+      .primary {
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+        border-radius: 7px;
+        padding: 10px 14px;
+        background: var(--mint);
+        font-weight: 635;
+        color: #071812;
+        font-size: 14px;
+      }
+      .primary:hover {
+        background: #9cf8d9;
+        color: #071812;
+      }
+      main {
+        padding: clamp(23px, 4vh, 46px) 16px 32px;
+      }
+      h1,
+      h2,
+      p {
+        margin: 0;
+      }
+      h1 {
+        font-size: clamp(35px, 4.3vw, 57px);
+        font-weight: 675;
+        line-height: 1.09;
+        letter-spacing: -0.048em;
+        text-wrap: balance;
+      }
+      .intro {
+        text-align: center;
+        margin: 0 auto 25px;
+        max-width: 1120px;
+      }
+      .kicker {
+        color: var(--mint);
+        font: 600 11px/1.3 var(--mono);
+        letter-spacing: 0.14em;
+        text-transform: uppercase;
+        margin-bottom: 12px;
+      }
+      .sub {
+        font-size: clamp(15px, 1.4vw, 18px);
+        color: var(--dim);
+        margin: 13px auto 0;
+        line-height: 1.5;
+        text-wrap: balance;
+      }
+      .sub strong {
+        color: var(--fg);
+        font-variant-numeric: tabular-nums;
+        font-weight: 570;
+      }
+      .experiment {
+        width: min(100%, clamp(670px, 94vh, 928px));
+        margin: 0 auto;
+      }
+      .charts {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: clamp(18px, 4vw, 48px);
+      }
+      .trace {
+        display: block;
+        min-width: 0;
+        position: relative;
+        text-align: left;
+        animation: appear 0.46s both;
+      }
+      .trace:nth-child(2) {
+        animation-delay: 0.065s;
+      }
+      .plotname {
+        display: flex;
+        gap: 8px;
+        justify-content: space-between;
+        font-weight: 620;
+        font-size: 17px;
+        margin-bottom: 10px;
+      }
+      .grid {
+        position: relative;
+        display: block;
+        background: #0e161b;
+      }
+      .grid canvas {
+        display: block;
+        width: 100%;
+        height: auto;
+        aspect-ratio: 1;
+        image-rendering: auto;
+      }
+      .trace:not(:disabled) .grid::after {
+        content: '';
+        position: absolute;
+        inset: -4px;
+        border: 1px solid transparent;
+        transition: border-color 0.18s;
+      }
+      .trace:not(:disabled):hover .grid::after,
+      .trace:not(:disabled):focus-visible .grid::after {
+        border-color: var(--mint);
+      }
+      .trace:disabled {
+        cursor: default;
+        opacity: 1;
+        color: var(--fg);
+      }
+      .choice,
+      .measure {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        margin-top: 13px;
+        padding: 10px 0;
+        font-size: 15px;
+        font-weight: 590;
+      }
+      .choice {
+        border: 1px solid #485760;
+        border-radius: 7px;
+        transition:
+          color 0.16s,
+          border-color 0.16s,
+          background 0.16s;
+      }
+      .choice svg {
+        transition: transform 0.16s;
+      }
+      .trace:hover .choice svg {
+        transform: translateX(3px);
+      }
+      .trace:hover .choice {
+        border-color: var(--mint);
+        background: #11241f;
+      }
+      .mini {
+        font: 12px/1.2 var(--mono);
+        color: var(--dim);
+      }
+      .legend {
+        margin: 20px 0 23px;
+        justify-content: center;
+        gap: 10px;
+        font-size: 14px;
+        line-height: 1.5;
+        color: var(--dim);
+      }
+      .legend span {
+        flex-shrink: 0;
+        display: flex;
+        gap: 2px;
+      }
+      .legend i {
+        background: #22333b;
+        width: 9px;
+        height: 9px;
+      }
+      .legend i:nth-child(2) {
+        background: #306255;
+      }
+      .legend i:nth-child(3) {
+        background: #459982;
+      }
+      .legend i:nth-child(4) {
+        background: #68eac0;
+      }
+      .measure {
+        padding: 0;
+        margin-top: 9px;
+        justify-content: space-between;
+        font: 13px/1.5 var(--mono);
+        color: var(--dim);
+        font-variant-numeric: tabular-nums;
+      }
+      .measure b {
+        color: var(--gold);
+        font-weight: 600;
+      }
+      #reveal {
+        margin-top: 19px;
+        border-top: 1px solid var(--line);
+        padding: 17px 0;
+        animation: appear 0.32s both;
+      }
+      .revealTop {
+        justify-content: space-between;
+        gap: 12px;
+      }
+      h2 {
+        font-size: clamp(21px, 2vw, 27px);
+        letter-spacing: -0.035em;
+        line-height: 1.24;
+      }
+      #reset {
+        font-size: 14px;
+        white-space: nowrap;
+        text-decoration: underline;
+        text-underline-offset: 4px;
+      }
+      #why {
+        color: var(--dim);
+        font-size: 15px;
+        margin-top: 9px;
+      }
+      .controls {
+        margin-bottom: 17px;
+        gap: 15px;
+      }
+      .controls label {
+        font: 600 14px var(--mono);
+        color: var(--gold);
+        white-space: nowrap;
+        min-width: 90px;
+      }
+      .controls input {
+        min-width: 24px;
+        accent-color: var(--gold);
+        flex: 1;
+      }
+      .controls button {
+        border: 1px solid #45565f;
+        width: 35px;
+        height: 35px;
+        border-radius: 6px;
+        flex-shrink: 0;
+        font-size: 20px;
+        line-height: 1;
+      }
+      .controls button:disabled {
+        opacity: 0.28;
+        cursor: default;
+      }
+      .links {
+        gap: 22px;
+        margin-top: 15px;
+        flex-wrap: wrap;
+        font-size: 14px;
+      }
+      details {
+        border-top: 1px solid var(--line);
+        padding: 15px 0 0;
+        color: var(--dim);
+        font-size: 14px;
+      }
+      summary {
+        cursor: pointer;
+        color: var(--fg);
+        font-size: 14px;
+      }
+      details p {
+        margin: 11px 0 0;
+      }
+      details a {
+        color: var(--mint);
+      }
+      .footerInner {
+        margin: auto;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 16px;
+        width: 100%;
+        max-width: 1256px;
+        padding: 20px 4%;
+        font: 12px/1.4 var(--mono);
+        color: var(--dim);
+      }
+      footer {
+        border-top: 1px solid var(--line);
+      }
+      @keyframes appear {
+        from {
+          transform: translateY(7px);
+          opacity: 0;
+        }
+        to {
+          transform: translateY(0);
+          opacity: 1;
+        }
+      }
+      @media (max-width: 720px) {
+        .nav {
+          min-height: 60px;
+        }
+        .brand {
+          font-size: 18px;
+          gap: 5px;
+        }
+        .brand svg {
+          width: 24px;
+        }
+        .navlinks {
+          gap: 12px;
+        }
+        .navlinks .primary {
+          display: none;
+        }
+        main {
+          padding-top: 29px;
+        }
+        .kicker {
+          font-size: 10px;
+        }
+        .intro {
+          margin-bottom: 23px;
+        }
+        .sub {
+          max-width: 470px;
+          font-size: 15px;
+        }
+        .charts {
+          gap: 16px;
+        }
+        .plotname {
+          font-size: 15px;
+          margin-bottom: 8px;
+        }
+        .mini {
+          font-size: 11px;
+        }
+        .measure {
+          font-size: 11px;
+          display: block;
+        }
+        .measure b {
+          display: block;
+          margin-top: 3px;
+        }
+        .choice {
+          font-size: 14px;
+          padding: 10px 0;
+        }
+        .choice svg {
+          width: 14px;
+        }
+        .legend {
+          font-size: 13px;
+          line-height: 1.45;
+          align-items: baseline;
+        }
+        .legend i {
+          width: 7px;
+          height: 7px;
+        }
+        .controls {
+          gap: 10px;
+        }
+        #why {
+          font-size: 14px;
+        }
+        .links {
+          gap: 15px;
+        }
+        .links .primary {
+          width: 100%;
+          justify-content: center;
+        }
+        .footerInner {
+          font-size: 11px;
+        }
+      }
+      @media (max-width: 436px) {
+        .mini {
+          display: none;
+        }
+        h1 {
+          font-size: clamp(29px, 8.45vw, 36px);
+        }
+        .kicker {
+          letter-spacing: 0.1em;
+        }
+        .brand {
+          font-size: 17px;
+        }
+        .sub {
+          max-width: 342px;
+        }
+        .choice {
+          gap: 4px;
+        }
+        .controls label {
+          min-width: 75px;
+          font-size: 13px;
+        }
+        .controls button {
+          width: 35px;
+        }
+        .navlinks {
+          font-size: 13px;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        * {
+          animation: none !important;
+          transition: none !important;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div class="nav">
+        <a
+          class="brand"
+          href="https://github.com/lukiiiz22/where-did-my-tokens-go"
+          aria-label="Where Did My Tokens Go? on GitHub"
+          ><svg width="28" height="28" viewBox="0 0 34 34" aria-hidden="true">
+            <path
+              d="M2 10V3h29v7M2 18v-3h20v7M2 30h11v-3"
+              stroke="currentColor"
+              stroke-width="3.5"
+              stroke-linejoin="round"
+              fill="none"
+            />
+            <circle cx="28" cy="28" r="3.8" fill="#ffac7b" /></svg
+          ><span>WhereDidMy<b>TokensGo?</b></span></a
+        >
+        <nav class="navlinks">
+          <a href="https://github.com/lukiiiz22/where-did-my-tokens-go">GitHub ↗</a
+          ><a
+            class="primary"
+            href="https://github.com/lukiiiz22/where-did-my-tokens-go/releases/latest/download/wdmtg.html"
+            >Download offline viewer ↓</a
+          >
+        </nav>
+      </div>
+    </header>
+    <main>
+      <section class="intro">
+        <p class="kicker">Two synthetic Codex sessions</p>
+        <h1>Which trace repeats every four steps?</h1>
+        <p class="sub">
+          Both have <strong>1,718,616 tokens</strong>, the same <strong>48 tool results</strong> and
+          <strong>59.9% repeated long lines</strong>.
+        </p>
+      </section>
+      <section class="experiment" aria-label="Compare the two traces">
+        <div class="charts" id="charts"></div>
+        <p id="legend" class="legend">
+          <span aria-hidden="true"><i></i><i></i><i></i><i></i></span>Each square compares two results.
+          Brighter squares mean more shared text.
+        </p>
+        <div id="reveal" hidden>
+          <div class="controls">
+            <label for="step" id="pair">#13 → #17</label>
+            <button id="prev" aria-label="Previous pair">←</button>
+            <input
+              id="step"
+              type="range"
+              min="1"
+              max="44"
+              value="13"
+              step="1"
+              aria-label="First result in the pair"
+            />
+            <button id="next" aria-label="Next pair">→</button>
+          </div>
+          <div class="revealTop">
+            <h2 id="outcome" tabindex="-1"></h2>
+            <button id="reset">Try again</button>
+          </div>
+          <p id="why">
+            In B, compare #13 with #17, then #14 with #18. The pattern continues through #48. In A, only the
+            order of the last 36 outputs changed. A planned check can produce the same pattern as a retry.
+            Inspect lines 40 and 52 in trace B for the first match.
+          </p>
+          <div class="links">
+            <a
+              class="primary"
+              href="https://github.com/lukiiiz22/where-did-my-tokens-go/releases/latest/download/wdmtg.html"
+              >Get the offline viewer ↓</a
+            >
+            <a href="#" id="saveA" download="trace-a.jsonl">Trace A ↓</a
+            ><a href="#" id="saveB" download="trace-b.jsonl">Trace B ↓</a
+            ><a id="note" download="wdmtg-example.md" href="#">Sample issue note ↓</a>
+          </div>
+        </div>
+        <div
+          id="live"
+          role="status"
+          aria-live="polite"
+          style="position: absolute; clip-path: inset(100%); width: 1px; height: 1px; overflow: hidden"
+        ></div>
+        <details>
+          <summary>How to read the plots and reproduce the result</summary>
+          <p>
+            Each axis lists the same 48 tool results in order. Similarity is the number of distinct long lines
+            two results share divided by the number in either result. The gray diagonal compares results to
+            themselves.
+          </p>
+          <p>
+            Both traces contain the same 1,476 repeats among 2,466 long lines after deduplication within each
+            result. Reordering the returned texts preserves both counts. The token usage observations were
+            held fixed for this experiment. Repetition alone says nothing about the amount wasted or billed.
+          </p>
+          <p>
+            The detector looks for at least three cycles over six or more results. Each pair needs five shared
+            lines and at least 60% similarity. Select a trace above to download the examples. Open
+            <strong>wdmtg.html</strong> locally, then use <strong>Open JSONL</strong> on each sample. No
+            private session file is needed.
+          </p>
+          <p>
+            <a href="https://github.com/lukiiiz22/where-did-my-tokens-go/blob/v{{VERSION}}/docs/method.md"
+              >Read the v{{VERSION}} counting rules ↗</a
+            >
+          </p>
+        </details>
+      </section>
+    </main>
+    <footer>
+      <div class="footerInner">
+        <span>wdmtg · v{{VERSION}} · MIT</span><span>Synthetic examples only · No file uploads</span>
+      </div>
+    </footer>
+    <script id="report" type="text/plain">
+      __REPORT__
+    </script>
+    <script id="data" type="application/json">
+      __DATA__
+    </script>
+    <script>
+      const model = JSON.parse(document.getElementById('data').textContent);
+      const ids = ['shuffled', 'periodic'],
+        names = ['A', 'B'];
+      const byId = (id) => document.getElementById(id);
+      byId('note').href = URL.createObjectURL(
+        new Blob([byId('report').textContent], { type: 'text/markdown' }),
+      );
+      const plots = ids.map((id, k) => {
+        const trace = model[id],
+          name = names[k];
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'trace';
+        button.id = 'trace' + name;
+        button.innerHTML =
+          '<span class="plotname"><span>Trace ' +
+          name +
+          '</span><span class="mini">01 – 48</span></span><span class="grid"><canvas width="960" height="960" aria-hidden="true"></canvas></span><span class="choice">Choose ' +
+          name +
+          '<svg aria-hidden="true" width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M3 10h14m-6-6 6 6-6 6"/></svg></span><span class="measure" hidden></span>';
+        button.setAttribute(
+          'aria-label',
+          'Choose trace ' +
+            name +
+            '. ' +
+            (k === 0
+              ? 'Bright squares form a scattered pattern.'
+              : 'Bright squares line up in evenly spaced diagonal stripes.'),
+        );
+        byId('charts').append(button);
+        const canvas = button.querySelector('canvas'),
+          base = document.createElement('canvas');
+        base.width = base.height = 960;
+        const c = base.getContext('2d');
+        c.fillStyle = '#0a1014';
+        c.fillRect(0, 0, 960, 960);
+        for (let i = 0; i < 48; i++)
+          for (let j = 0; j < 48; j++) {
+            const v = trace.similarities[i][j] ** 0.82;
+            c.fillStyle =
+              i === j
+                ? '#45525b'
+                : 'rgb(' +
+                  Math.round(24 + 83 * v) +
+                  ',' +
+                  Math.round(36 + 212 * v) +
+                  ',' +
+                  Math.round(44 + 151 * v) +
+                  ')';
+            c.fillRect(20 * j + 1, 20 * i + 1, 18, 18);
+          }
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(base, 0, 0);
+        button.onclick = () => reveal(k);
+        const dl = byId('save' + name);
+        dl.href = URL.createObjectURL(new Blob([trace.text], { type: 'application/x-ndjson' }));
+        return { button, ctx, base, trace };
+      });
+      function compare() {
+        const i = Number(byId('step').value) - 1,
+          j = i + 4;
+        byId('pair').textContent = '#' + (i + 1) + ' → #' + (j + 1);
+        byId('prev').disabled = i === 0;
+        byId('next').disabled = j === 47;
+        let report = [];
+        for (const [n, { button, ctx, base, trace }] of plots.entries()) {
+          ctx.drawImage(base, 0, 0);
+          ctx.fillStyle = 'rgba(255,175,119,.26)';
+          ctx.fillRect(0, j * 20, 960, 20);
+          ctx.fillRect(i * 20, 0, 20, 960);
+          ctx.strokeStyle = '#0a1014';
+          ctx.lineWidth = 12;
+          ctx.strokeRect(i * 20 - 3, j * 20 - 3, 26, 26);
+          ctx.strokeStyle = '#ffaf77';
+          ctx.lineWidth = 7;
+          ctx.strokeRect(i * 20 - 3, j * 20 - 3, 26, 26);
+          const shared = trace.common[j][i],
+            union = trace.steps[i].size + trace.steps[j].size - shared;
+          const pct = ((100 * shared) / union).toFixed(1) + '%';
+          button.querySelector('.measure').innerHTML =
+            '<span>' + shared + ' / ' + union + ' lines shared</span><b>' + pct + ' similarity</b>';
+          report.push('Trace ' + names[n] + ' shares ' + shared + ' of ' + union + ' lines.');
+        }
+        byId('live').textContent = byId('pair').textContent + '. ' + report.join(' ');
+      }
+      function reveal(k) {
+        byId('legend').hidden = true;
+        for (const p of plots) {
+          p.button.disabled = true;
+          p.button.querySelector('.choice').hidden = true;
+          p.button.querySelector('.measure').hidden = false;
+        }
+        byId('outcome').textContent =
+          k === 1 ? 'Correct. B repeats from #13.' : 'It’s B. Follow the stripes from #13.';
+        byId('reveal').hidden = false;
+        byId('step').value = 13;
+        compare();
+        byId('outcome').focus({ preventScroll: true });
+        const end = byId('why').getBoundingClientRect().bottom;
+        if (end > innerHeight - 12)
+          window.scrollBy({
+            top: end - innerHeight + 18,
+            behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'instant' : 'smooth',
+          });
+      }
+      byId('step').oninput = compare;
+      for (const id of ['next', 'prev'])
+        byId(id).onclick = () => {
+          byId('step').value = Number(byId('step').value) + (id === 'next' ? 1 : -1);
+          compare();
+        };
+      byId('reset').onclick = () => {
+        byId('legend').hidden = false;
+        byId('reveal').hidden = true;
+        byId('live').textContent = '';
+        for (const p of plots) {
+          p.button.disabled = false;
+          p.button.querySelector('.choice').hidden = false;
+          p.button.querySelector('.measure').hidden = true;
+          p.ctx.drawImage(p.base, 0, 0);
+        }
+        plots[0].button.focus({ preventScroll: true });
+        window.scrollTo(0, 0);
+      };
+    </script>
+  </body>
+</html>
