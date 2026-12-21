@@ -6,7 +6,7 @@
     <meta name="color-scheme" content="dark" />
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; base-uri 'none'; form-action 'none'"
+      content="default-src 'none'; script-src 'unsafe-inline'; worker-src blob:; style-src 'unsafe-inline'; img-src data: blob:; base-uri 'none'; form-action 'none'"
     />
     <title>Where Did My Tokens Go?</title>
     <style>
@@ -39,7 +39,7 @@
               <path d="M3 19V5h7l2 3h8v3M3 19l3-8h16l-3 8z" /></svg
             ><span data-i18n="open"></span>
           </button>
-          <input type="file" id="file" accept=".jsonl,.json,.ndjson" hidden />
+          <input type="file" id="file" accept=".jsonl,.json,.ndjson,.zst" hidden />
         </div>
       </div>
     </header>
@@ -61,6 +61,14 @@
         ></span>
       </nav>
       <p role="status" id="status" hidden></p>
+      <p id="warning" role="status" hidden></p>
+      <div class="notice">
+        <div class="row">
+          <h2 id="finding"></h2>
+          <button id="jump"></button>
+        </div>
+        <p id="advice"></p>
+      </div>
       <div class="layout">
         <section class="profile">
           <div class="row">
@@ -94,12 +102,12 @@
             </div>
           </div>
           <div id="breakdown"></div>
-          <div class="notice">
+          <div id="pairs" hidden>
             <div class="row">
-              <h2 id="finding"></h2>
-              <button id="jump"></button>
+              <h2 data-i18n="comparePairs"></h2>
+              <span class="micro" data-i18n="inMatrix"></span>
             </div>
-            <p id="advice"></p>
+            <div id="pairButtons"></div>
           </div>
         </section>
         <section class="recurrence">
@@ -107,6 +115,7 @@
             <h2 data-i18n="overlap"></h2>
             <span id="tools" class="micro"></span>
           </div>
+          <p id="coverage" hidden></p>
           <div class="row pairInfo">
             <span id="rate"></span>
             <div class="key">
@@ -128,12 +137,27 @@
         <summary></summary>
         <div id="methods"></div>
       </details>
+      <div id="notesExport" class="row">
+        <button id="note" data-i18n="downloadNote"></button>
+        <span data-i18n="notePrivacy"></span>
+      </div>
       <footer class="row"><span>wdmtg · {{VERSION}}</span><span data-i18n="dropHint"></span></footer>
     </main>
     <div id="drop" hidden></div>
-    <script type="module">
+    <script id="initial" type="application/json">/* REPORT */</script>
+    <script id="translations" type="application/json">/* LOCALES */</script>
+    <script id="program" type="module">
       /* APP */
-      startViewer(/* REPORT */, /* LOCALES */);
+      if (typeof document === 'undefined') {
+        self.onmessage = async ({data}) => {
+          try {
+            const profile = await readProfile(data.stream(), {maxBytes: 128 * 1024 * 1024});
+            self.postMessage({profile});
+          } catch (error) {
+            self.postMessage({error: importError(error)});
+          }
+        };
+      } else startViewer(JSON.parse($('initial').textContent), JSON.parse($('translations').textContent));
     </script>
   </body>
 </html>

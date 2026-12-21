@@ -56,3 +56,12 @@ test('errors fail closed without echoing malformed content', () => {
     assert.doesNotMatch(r.stderr, /PRIVATE_TEST_INPUT/);
   }
 });
+
+test('Markdown goes to stdout without transcript data and is exclusive with JSON', () => {
+  const result = exec(['-', '--markdown'], synthetic);
+  assert.equal(result.status, 0);
+  assert.match(result.stdout, /Observed tokens 11/);
+  assert.doesNotMatch(result.stdout, /private-test-id/);
+  assert.match(exec(['--demo', '--markdown']).stdout, /Synthetic demo[\s\S]+Inspect lines 40 and 52/);
+  assert.equal(exec(['-', '--markdown', '--json'], synthetic).status, 1);
+});

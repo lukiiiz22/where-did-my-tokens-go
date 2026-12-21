@@ -1,6 +1,6 @@
 {
   "name": "where-did-my-tokens-go",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "Profile Codex and Claude Code sessions locally. Find repeated tool output and inspect token usage.",
   "type": "module",
   "bin": {
@@ -36,7 +36,7 @@
     "type": "git",
     "url": "git+https://github.com/lukiiiz22/where-did-my-tokens-go.git"
   },
-  "homepage": "https://github.com/lukiiiz22/where-did-my-tokens-go#readme",
+  "homepage": "https://lukiiiz22.github.io/where-did-my-tokens-go/",
   "bugs": {
     "url": "https://github.com/lukiiiz22/where-did-my-tokens-go/issues"
   }

@@ -3,6 +3,8 @@
 /reports/
 *.jsonl
 *.ndjson
+*.jsonl.zst
+*.ndjson.zst
 *.tgz
 .DS_Store
 node_modules/

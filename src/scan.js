@@ -1,0 +1,137 @@
+import { limits, comparableLines } from './metrics.js';
+
+const maxLag = 12;
+const maxFindings = 64;
+const byLength = (a, b) => b.end - b.start - (a.end - a.start) || a.period - b.period || a.start - b.start;
+
+// A changing step counter is evidence of progress. A timestamp by itself is not.
+function progress(text) {
+  const m =
+    /^[ \t]*(finished|completed|progress|processed|step)[ \t]*(?::[ \t]*)?(\d{1,9})[ \t]*(?:of[ \t]+|\/[ \t]*|(?=%))(\d{1,9}|%)(?=\s|$|[.,])/im.exec(
+      text,
+    );
+  if (!m) return null;
+  const value = Number(m[2]),
+    total = m[3] === '%' ? 100 : Number(m[3]);
+  return value <= total ? { field: m[1].toLowerCase(), value, total } : null;
+}
+
+function match(a, b, lag) {
+  if (!a || a.segment !== b.segment) return;
+  const small = b.lines.size < 5;
+  let score,
+    shared = 0;
+  if (small) {
+    if (lag !== 1 || a.exact !== b.exact) return;
+    shared = b.lines.size;
+    score = 1;
+  } else {
+    const [x, y] = a.lines.size < b.lines.size ? [a.lines, b.lines] : [b.lines, a.lines];
+    if (x.size < 5 || x.size < 0.6 * y.size) return;
+    for (const line of x) if (y.has(line)) shared++;
+    score = shared / (x.size + y.size - shared);
+    if (shared < 5 || score < 0.6) return;
+  }
+  // Calls issued before a previous result returned cannot be retries of it.
+  let kind = 'cycle';
+  if (b.issuedAfter != null && b.issuedAfter <= a.index) kind = 'batch';
+  else if (
+    a.progress &&
+    b.progress &&
+    a.progress.field === b.progress.field &&
+    a.progress.total === b.progress.total &&
+    a.progress.value < b.progress.value
+  )
+    kind = 'progress';
+  else if (small) kind = 'short';
+  return { kind, score, shared };
+}
+
+// Keep rolling comparisons independent of the display matrix. Only indices,
+// row positions, scores and fixed classifications survive in the report.
+export function createScanner() {
+  const recent = [],
+    active = Array(maxLag + 1).fill(null),
+    candidates = [];
+  let count = 0,
+    chars = 0,
+    truncated = false,
+    limited = 0;
+  function close(period) {
+    const run = active[period];
+    if (!run) return;
+    active[period] = null;
+    const span = run.end - run.start + 1;
+    if (span < Math.max(3 * period, run.kind === 'cycle' ? 6 : 3)) return;
+    run.score /= span - period;
+    candidates.push(run);
+    if (candidates.length > maxFindings * 8) {
+      candidates.sort(byLength);
+      candidates.length = maxFindings * 4;
+      truncated = true;
+    }
+  }
+  function push({ text, line, tool, segment, issuedAfter }) {
+    if (recent.length && recent.at(-1).segment !== segment) {
+      recent.length = 0;
+      chars = 0;
+    }
+    while (recent.length && chars + text.length > limits.retainedChars) {
+      chars -= recent.shift().size;
+      limited++;
+    }
+    const lines = comparableLines(text);
+    const item = {
+      index: count++,
+      line,
+      tool,
+      segment,
+      issuedAfter,
+      size: text.length,
+      lines,
+      exact: lines.size < 5 ? text.trim() : null,
+      progress: progress(text),
+    };
+    for (let lag = 1; lag <= maxLag; lag++) {
+      const prev = recent.at(-lag);
+      const pair = match(prev, item, lag);
+      if (active[lag]?.kind !== pair?.kind) close(lag);
+      if (!pair) continue;
+      const run = (active[lag] ??= {
+        kind: pair.kind,
+        start: prev.index,
+        period: lag,
+        firstLine: prev.line,
+        matchLine: line,
+        firstPair: {
+          from: prev.tool,
+          to: tool,
+          shared: pair.shared,
+          onlyFirst: prev.lines.size - pair.shared,
+          onlySecond: lines.size - pair.shared,
+        },
+        score: 0,
+      });
+      run.score += pair.score;
+      run.end = item.index;
+      run.lastLine = line;
+    }
+    recent.push(item);
+    chars += text.length;
+    if (recent.length > maxLag) chars -= recent.shift().size;
+  }
+  function finish() {
+    for (let k = 1; k <= maxLag; k++) close(k);
+    const findings = [];
+    for (const run of candidates.sort(byLength)) {
+      if (findings.some((earlier) => run.start <= earlier.end && run.end >= earlier.start)) continue;
+      if (findings.length === maxFindings) {
+        truncated = true;
+        break;
+      }
+      findings.push(run);
+    }
+    return { count, findings, truncated, limited };
+  }
+  return { push, finish };
+}

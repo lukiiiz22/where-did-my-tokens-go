@@ -5,17 +5,20 @@ import { dirname } from 'node:path';
 import { parseArgs } from 'node:util';
 import { readProfile } from '../src/profile.js';
 import { demoProfile } from '../src/demo.js';
+import { describeFinding, describePair, reviewNote } from '../src/summary.js';
 import { buildReport } from '../src/report.js';
 
 const help = `Where Did My Tokens Go?   ·   wdmtg
 
   wdmtg session.jsonl                       Inspect one local transcript
+  wdmtg session.jsonl.zst --markdown       Print a review note for a compressed log
   wdmtg session.jsonl --html report.html    Write a standalone interactive report
   wdmtg - --json                            Read JSONL from stdin and print aggregate JSON
   wdmtg --demo [loop|steady]                Try a synthetic trace without any account
 
   -o, --html FILE     Create a new offline HTML report
       --force         Replace a regular .html file in demo mode only
+      --markdown      Print a Markdown note without transcript text
       --json          Write machine-readable metrics to stdout
   -h, --help          Show usage
 
@@ -25,8 +28,19 @@ const fmt = (n) => n.toLocaleString('en-US');
 const percent = (n, d) => (d ? ((n / d) * 100).toFixed(1) + '%' : 'n/a');
 function printReport(profile) {
   const { provider, demo, totals, events, matrix, quality } = profile;
-  const { steps, lines, repeated, loops, offset } = matrix;
+  const { steps, lines, repeated, offset } = matrix;
+  const { scan, sources } = profile;
   console.log('wdmtg   /   ' + provider + (demo ? '   /   synthetic ' + demo : ''));
+  if (sources)
+    console.log(
+      'Mixed usage sources · showing ' +
+        sources.selected +
+        ' only · responses ' +
+        fmt(sources.responses.total) +
+        ' · snapshots ' +
+        fmt(sources.snapshots.total) +
+        ' · coverage uncertain',
+    );
   if (events.length) {
     console.log('\n' + fmt(totals.total) + ' tokens · ' + fmt(events.length) + ' usage observations');
     console.log(
@@ -56,23 +70,25 @@ function printReport(profile) {
     console.log(
       '  Repeated long lines   ' + fmt(repeated) + ' / ' + fmt(lines) + '   ' + percent(repeated, lines),
     );
-    if (!loops.length) console.log('  No periodic run meets the threshold.');
-    for (const r of loops) {
-      console.log(
-        '  Possible loop   #' +
-          (offset + r.start + 1) +
-          '–' +
-          (offset + r.end + 1) +
-          '   period ' +
-          r.period +
-          '   mean similarity ' +
-          percent(r.score, 1) +
-          '   JSONL lines ' +
-          steps[r.start].line +
-          '–' +
-          steps[r.end].line,
-      );
+    console.log('  Scanned ' + fmt(scan.count) + ' results across the session.');
+    if (!scan.findings.length) console.log('  No periodic run meets the threshold.');
+    for (const run of scan.findings) {
+      console.log('  ' + describeFinding(run));
+      console.log('    ' + describePair(run));
+      if (run.kind === 'cycle') console.log('    Mean similarity ' + percent(run.score, 1));
     }
+    if (scan.limited) console.log('  Some long-distance comparisons exceeded the text buffer.');
+    if (scan.truncated) console.log('  Showing a selection of the longest non-overlapping findings.');
+    for (const { i, j, shared } of matrix.pairs)
+      console.log(
+        '  Matrix pair · lines ' +
+          steps[j].line +
+          ' and ' +
+          steps[i].line +
+          ' · ' +
+          shared +
+          ' shared long lines',
+      );
   } else console.log('\nNo comparable tool results.');
   const notes = Object.entries(quality)
     .filter(([, n]) => n)
@@ -90,12 +106,14 @@ async function main() {
       html: { type: 'string', short: 'o' },
       force: { type: 'boolean' },
       json: { type: 'boolean' },
+      markdown: { type: 'boolean' },
     },
   });
   if (flags.help || (!positionals.length && !flags.demo && !process.argv.slice(2).length)) {
     console.log(help);
     return;
   }
+  if (flags.markdown && flags.json) throw Error('Choose either --markdown or --json.');
   const [path] = positionals;
   if (positionals.length > 1 || (!flags.demo && !path)) throw Error('Choose one file, stdin (-), or --demo.');
   if (flags.force && !flags.html) throw Error('--force requires --html.');
@@ -122,6 +140,7 @@ async function main() {
     console.error('Offline report written to ' + flags.html);
   }
   if (flags.json) console.log(JSON.stringify(profile));
+  else if (flags.markdown) process.stdout.write(reviewNote(profile));
   else printReport(profile);
 }
 main().catch((error) => {

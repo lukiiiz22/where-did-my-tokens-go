@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { createProfiler, readProfile } from '../src/profile.js';
 import { demoProfile } from '../src/demo.js';
-import { compareResults, findLoops, similarity } from '../src/metrics.js';
+import { similarity } from '../src/metrics.js';
+import { reviewNote } from '../src/summary.js';
 import { buildReport } from '../src/report.js';
 
 function profile(...rows) {
@@ -130,19 +131,23 @@ test('detects period 4 in the generated trace with correct boundaries', () => {
   assert.equal(p.matrix.loops.length, 1);
   assert.equal(p.matrix.repeated, 1476);
   assert.equal(p.totals.total, 1718616);
+  assert.deepEqual(p.scan.findings[0].firstPair, {
+    from: 'Shell',
+    to: 'Shell',
+    shared: 31,
+    onlyFirst: 5,
+    onlySecond: 5,
+  });
   assert.equal(demoProfile('steady').matrix.loops.length, 0);
 });
 
 test('detects three cycles for periods 2–12 and accepts six identical results', () => {
   for (let k = 1; k <= 12; k++) {
-    const m = compareResults(
-      Array.from({ length: Math.max(6, 3 * k) }, (_, i) => ({
-        text: lines('item' + (i % k)),
-        line: i,
-        segment: 0,
-      })),
+    const p = profile(
+      ...Array.from({ length: Math.max(6, 3 * k) }, (_, i) => result(String(i), lines('item' + (i % k)))),
     );
-    assert.equal(findLoops(m)[0].period, k);
+    assert.equal(p.scan.findings[0].period, k);
+    assert.equal(p.matrix.loops[0].period, k);
   }
 });
 
@@ -226,7 +231,162 @@ test('serialized reports contain no supplied strings from the session', async ()
   );
   assert.equal(p.matrix.steps[0].tool, 'Tool');
   const html = await buildReport(p);
-  for (const text of [JSON.stringify(p), html]) assert.ok(!text.includes(sentinel));
+  for (const text of [JSON.stringify(p), html, reviewNote(p)]) assert.ok(!text.includes(sentinel));
   assert.doesNotMatch(html, /^import |\/\* (APP|REPORT|STYLE) \*\//m);
   assert.match(html, /default-src 'none'/);
+});
+
+test('mixed usage keeps a single timeline in either order, even when records tie', () => {
+  const response = record('r', u(100)),
+    snapshot = count(u(100), u(100));
+  for (const rows of [
+    [snapshot, response],
+    [response, snapshot],
+  ]) {
+    const p = profile(...rows);
+    assert.equal(p.version, 2);
+    assert.equal(p.events.length, 1);
+    assert.equal(p.events[0].kind, 'response');
+    assert.equal(p.totals.total, 100);
+    assert.equal(p.sources.selected, 'responses');
+    assert.equal(p.sources.snapshots.total, p.sources.responses.total);
+  }
+});
+
+test('cumulative stream can extend beyond response records without double counting', () => {
+  const p = profile(record('r', u(100)), count(u(100), u(100)), count(u(150), u(50)));
+  assert.deepEqual(
+    p.events.map((e) => e.kind),
+    ['last', 'delta'],
+  );
+  assert.equal(p.totals.total, 150);
+  assert.equal(p.sources.responses.total, 100);
+  assert.equal(p.sources.selected, 'snapshots');
+  assert.match(reviewNote(p), /snapshot subtotal 150. Coverage is uncertain/);
+});
+
+test('do not switch to larger totals with resets, omitted baselines or conflicting categories', () => {
+  for (const snapshots of [
+    [count(u(50), u(50)), count(u(10)), count(u(300))],
+    [count(u(50)), count(u(300))],
+    [count(u(50, 40), u(50, 40)), count(u(300, 260))],
+    [count(null, u(300))],
+    [count(null, u(300)), count(u(25), u(25)), count(u(50))],
+  ]) {
+    const p = profile(...snapshots, record('r', u(100)));
+    assert.equal(p.sources.selected, 'responses');
+    assert.equal(p.totals.total, 100);
+    assert.ok(p.sources.snapshots.total > p.totals.total);
+  }
+});
+
+test('the scan retains early findings after the matrix evicts their text', () => {
+  const rows = Array.from({ length: 140 }, (_, i) =>
+    result(String(i), lines(i < 12 ? 'first' : 'later' + i)),
+  );
+  const p = profile(...rows);
+  assert.equal(p.scan.count, 140);
+  assert.equal(p.matrix.offset, 12);
+  assert.equal(p.matrix.repeated, 0);
+  assert.deepEqual(p.matrix.loops, []);
+  assert.deepEqual(p.scan.findings, [
+    {
+      kind: 'cycle',
+      start: 0,
+      end: 11,
+      period: 1,
+      score: 1,
+      firstLine: 1,
+      matchLine: 2,
+      lastLine: 12,
+      firstPair: { from: 'Tool', to: 'Tool', shared: 10, onlyFirst: 0, onlySecond: 0 },
+    },
+  ]);
+  assert.match(reviewNote(p), /Inspect lines 1 and 2/);
+});
+
+test('three identical small outputs get a separate cue even with no long lines', () => {
+  for (const text of ['file missing', 'Error in synthetic build. Try again.']) {
+    const rows = Array.from({ length: 3 }, (_, i) => result(String(i), text));
+    const p = profile(...rows);
+    assert.equal(p.scan.findings[0].kind, 'short');
+    assert.deepEqual(p.matrix.loops, []);
+    assert.deepEqual(profile(...rows.slice(1)).scan.findings, []);
+    assert.deepEqual(profile(...rows.slice(1), result('3', text + '!')).scan.findings, []);
+    assert.doesNotMatch(reviewNote(p), /file missing|synthetic build/);
+  }
+});
+
+test('parallel and sequential calls with identical results give different evidence', () => {
+  const calls = Array.from({ length: 6 }, (_, i) =>
+    item({ type: 'function_call', name: 'Read', call_id: String(i) }),
+  );
+  const outputs = calls.map((_, i) => result(String(i), lines('same')));
+  const parallel = profile(...calls, ...outputs);
+  const serial = profile(...calls.flatMap((call, i) => [call, outputs[i]]));
+  assert.equal(parallel.scan.findings[0].kind, 'batch');
+  assert.equal(serial.scan.findings[0].kind, 'cycle');
+  assert.deepEqual(parallel.matrix.loops, []);
+  assert.equal(parallel.matrix.repeated, serial.matrix.repeated);
+  const claude = profile(
+    {
+      type: 'assistant',
+      message: { content: calls.map((c) => ({ type: 'tool_use', name: 'Read', id: c.payload.call_id })) },
+    },
+    {
+      type: 'user',
+      message: {
+        content: outputs.map((c) => ({
+          type: 'tool_result',
+          tool_use_id: c.payload.call_id,
+          content: c.payload.output,
+        })),
+      },
+    },
+  );
+  assert.equal(claude.scan.findings[0].kind, 'batch');
+  assert.equal(claude.scan.findings[0].firstLine, 2);
+  assert.equal(claude.scan.findings[0].lastLine, 2);
+});
+
+test('increasing counters distinguish likely polling from repeated static progress', () => {
+  const poll = (index) =>
+    profile(
+      ...Array.from({ length: 12 }, (_, i) =>
+        result(String(i), lines('poll') + '\nFinished ' + index(i) + ' of 12 stages.'),
+      ),
+    );
+  assert.equal(poll((i) => i + 1).scan.findings[0].kind, 'progress');
+  assert.deepEqual(poll((i) => i + 1).matrix.loops, []);
+  assert.equal(poll(() => 4).scan.findings[0].kind, 'cycle');
+});
+
+test('session boundaries split both short findings and ranked matrix pairs', () => {
+  const rows = Array.from({ length: 4 }, (_, i) => result(String(i), 'same'));
+  for (const boundary of [
+    [{ type: 'event_msg', payload: { type: 'user_message' } }],
+    [{ type: 'compacted' }],
+    ['{'],
+    [result('skip', '')],
+    [count(u(5)), count(u(2))],
+  ]) {
+    const p = profile(...rows.slice(0, 2), ...boundary, ...rows.slice(2));
+    assert.deepEqual(p.scan.findings, []);
+    assert.deepEqual(profile(result('a', lines('a')), ...boundary, result('b', lines('a'))).matrix.pairs, []);
+  }
+  const p = profile(...rows.map((_, i) => result(String(i), lines('shared', 5 + i))));
+  assert.equal(p.matrix.pairs.length, 3);
+  assert.deepEqual(p.matrix.pairs[0], { i: 3, j: 2, shared: 7 });
+});
+
+test('bounded findings explicitly flag when some runs were omitted', () => {
+  const rows = Array.from({ length: 70 }, (_, i) => [
+    ...Array.from({ length: 3 }, () => result(null, 'retry ' + i)),
+    { type: 'compacted' },
+  ]);
+  const p = profile(...rows.flat());
+  assert.equal(p.scan.count, 210);
+  assert.equal(p.scan.findings.length, 64);
+  assert.equal(p.scan.truncated, true);
+  assert.match(reviewNote(p), /findings were omitted/);
 });

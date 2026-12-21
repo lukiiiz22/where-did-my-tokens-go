@@ -1,5 +1,6 @@
 import { similarity, sumUsage } from '../src/metrics.js';
 import { readProfile } from '../src/profile.js';
+import { reviewNote } from '../src/summary.js';
 import { demoProfile } from '../src/demo.js';
 
 const $ = (id) => document.getElementById(id);
@@ -55,7 +56,7 @@ function drawMatrix(ctx, matrix, x, y, size, selected, previous) {
 }
 
 function drawGraph(profile, selected, mode, t) {
-  const { events, matrix, totals } = profile;
+  const { events, totals } = profile;
   const { ctx: c, width: w, height: h } = canvasSize($('graph'));
   if (!events.length || !totals.total) return [];
   c.font = '11px ui-monospace, monospace';
@@ -122,7 +123,7 @@ function drawGraph(profile, selected, mode, t) {
     c.fillStyle = '#a0aebc';
     c.fillText(String(short(Math.round((maximum * i) / 3))), 0, y + 3);
   }
-  const periods = matrix.loops.map((r) => [matrix.steps[r.start].line, matrix.steps[r.end].line]);
+  const periods = profile.scan.findings.map((r) => [r.firstLine, r.lastLine]);
   points.forEach(({ i, best, size }, k) => {
     const x = left + unit * k;
     const active = selected >= i && selected < i + stride;
@@ -207,16 +208,9 @@ function saveCard(p) {
   write('WhereDidMyTokensGo?', 835, 132, 42);
   write(p.demo ? 'SYNTHETIC DEMO' : 'LOCAL SESSION', 836, 193, 24, '#ffac7b');
   write(p.events.length ? fmt(u.total) : 'Unknown', 830, 337, 92, '#65eac0');
-  write('observed tokens', 836, 392, 35);
+  write(p.sources ? 'observed tokens · mixed sources' : 'observed tokens', 836, 392, 35);
   write(m.lines ? pct(m.repeated, m.lines) + ' repeated long lines' : 'No comparable text', 836, 525, 31);
-  write(
-    m.steps.length + (m.steps.length === 1 ? ' tool result in view' : ' tool results in view'),
-    836,
-    578,
-    29,
-    '#bdc9d2',
-    450,
-  );
+  write(m.steps.length + ' of ' + p.scan.count + ' results in view', 836, 578, 29, '#bdc9d2', 450);
   write('Overlap measures repeated text.', 836, 710, 24, '#9fabb9', 420);
   write('Token waste and charges are unknown.', 836, 749, 24, '#9fabb9', 420);
   el.toBlob((blob) => {
@@ -229,6 +223,16 @@ function saveCard(p) {
   });
 }
 
+function importError(error) {
+  const message = error?.message ?? '';
+  if (message === 'large') return 'largeFile';
+  if (message.includes('Zstandard')) return 'badZstd';
+  if (message.startsWith('Mixed sessions')) return 'mixedFile';
+  if (message.includes('16 Mi')) return 'longRow';
+  if (message.includes('20,000')) return 'manyRecords';
+  return 'invalidFile';
+}
+
 export function startViewer(initial, locales) {
   let local = initial.demo ? null : initial,
     p = initial,
@@ -237,7 +241,6 @@ export function startViewer(initial, locales) {
     other = null,
     index = 0,
     boxes = [],
-    attempt = 0,
     activeLoop = 0;
   const language = $('language');
   for (const [code, strings] of Object.entries(locales)) {
@@ -304,16 +307,18 @@ export function startViewer(initial, locales) {
       const shared = m.common[step][other] || 0;
       set(
         'compare',
-        (prev
-          ? t('sharedLines', { shared, count: result.size, other: label(other) })
-          : t('earlierLines', { repeated: result.repeat, count: result.size })) +
+        (!result.size
+          ? t('noLongLines')
+          : prev
+            ? t('sharedLines', { shared, count: result.size, other: label(other) })
+            : t('earlierLines', { repeated: result.repeat, count: result.size })) +
           '  JSONL ' +
           line +
           (event ? t('nearby') : ''),
       );
     } else {
       set('pair', '');
-      set('compare', t('allRecords'));
+      set('compare', t(m.offset ? 'outsideSelection' : 'allRecords'));
     }
     redraw();
   }
@@ -337,10 +342,15 @@ export function startViewer(initial, locales) {
     index = nearest(p.events, steps[step].line);
     inspect();
   }
+  function stepForEvent() {
+    const line = p.events[index]?.line;
+    if (p.matrix.offset && line != null && line < p.matrix.steps[0].line) return null;
+    return nearest(p.matrix.steps, line ?? 0);
+  }
   function chooseEvent(i) {
     if (!p.events.length) return;
     index = Math.min(p.events.length - 1, Math.max(0, i));
-    step = nearest(p.matrix.steps, p.events[index].line);
+    step = stepForEvent();
     other = p.matrix.steps[step]?.closest ?? null;
     inspect();
   }
@@ -350,34 +360,91 @@ export function startViewer(initial, locales) {
       0,
     );
   }
+  function selectFinding(run, advance = false) {
+    const start = run.start - p.matrix.offset;
+    const end = run.end - p.matrix.offset;
+    const first = start + run.period;
+    if (start < 0) {
+      step = other = null;
+      index = nearest(p.events, run.matchLine);
+      return;
+    }
+    step = advance && step != null && step >= first && step < end ? step + 1 : first;
+    other = step - run.period;
+    index = nearest(p.events, p.matrix.steps[step].line);
+  }
   function finding() {
-    const { steps, loops } = p.matrix;
-    const run = loops[activeLoop];
-    $('jump').hidden = !run && !p.events.length;
-    $('finding').parentElement.parentElement.style.setProperty('--tone', run ? '#ffac7b' : '#65eac0');
+    const runs = p.scan.findings;
+    const run = runs[activeLoop];
+    const hasPair = run && run.start >= p.matrix.offset;
+    $('jump').hidden = run ? runs.length === 1 && !hasPair : !p.events.length;
+    const highlight = run && !['batch', 'progress'].includes(run.kind);
+    $('finding').parentElement.parentElement.style.setProperty('--tone', highlight ? '#ffac7b' : '#65eac0');
     if (run) {
-      set('finding', t('possibleLoop') + '  ·  ' + label(run.start) + '–' + label(run.end));
-      set('jump', loops.length > 1 ? t('nextLoop') : t('nextPair'));
-      const score = pct(run.score, 1);
-      const lines = [steps[run.start].line, steps[run.end].line];
-      const window = p.events.filter((e) => e.line >= lines[0] && e.line <= lines[1]);
-      const extra = window.length ? t('intervalTokens', { tokens: fmt(sumUsage(window).total) }) : '';
+      const title = run.kind === 'cycle' ? 'possibleLoop' : run.kind + 'Title';
+      set('finding', t(title) + '  ·  #' + (run.start + 1) + '–#' + (run.end + 1));
+      set(
+        'jump',
+        runs.length > 1 ? t('nextFinding', { current: activeLoop + 1, total: runs.length }) : t('nextPair'),
+      );
+      const interval = p.events.filter((e) => e.line >= run.firstLine && e.line <= run.lastLine);
+      const scope = t(run.firstLine === run.matchLine ? 'inspectRow' : 'inspectLines', {
+        first: run.firstLine,
+        match: run.matchLine,
+      });
+      const pair = run.firstPair;
+      const evidence =
+        !hasPair || run.kind === 'progress' ? t(pair.shared ? 'pairCounts' : 'pairTools', pair) : '';
+      const detail =
+        run.kind === 'cycle'
+          ? t(run.period === 1 ? 'eachStep' : 'period', { period: run.period, score: pct(run.score, 1) })
+          : t(run.kind + 'Detail');
+      const extra = interval.length ? t('intervalTokens', { tokens: fmt(sumUsage(interval).total) }) : '';
       set(
         'advice',
-        t(run.period === 1 ? 'eachStep' : 'period', { period: run.period, score }) +
-          extra +
-          t('checkRetries'),
+        [scope, detail, evidence, extra.trim(), hasPair ? '' : t('earlierFinding')].filter(Boolean).join(' '),
       );
     } else {
-      set('finding', steps.length >= 6 && p.matrix.lines ? t('noLoop') : t('limited'));
-      set('jump', t('inspectPeak'));
       const high = p.events[peak()];
+      set('finding', p.scan.count >= 6 && p.matrix.lines ? t('noLoop') : t('limited'));
+      set('jump', t('inspectPeak'));
       set(
         'advice',
         high
           ? t('largestInput', { tokens: fmt(high.fresh + high.write), line: high.line })
           : t('reviewResults'),
       );
+    }
+  }
+
+  function renderEvidence() {
+    const { matrix: m, scan, sources } = p;
+    const warnings = [];
+    if (sources)
+      warnings.push(
+        t('mixedUsage', {
+          selected: t(sources.selected),
+          responses: fmt(sources.responses.total),
+          snapshots: fmt(sources.snapshots.total),
+        }),
+      );
+    if (scan.limited || scan.truncated) warnings.push(t('partial'));
+    if (p.quality.malformed || p.quality.skippedResults || p.quality.invalidUsage)
+      warnings.push(t('skipped'));
+    $('warning').hidden = !warnings.length;
+    set('warning', warnings.join(' '));
+    $('coverage').hidden = !m.offset;
+    set('coverage', t('coverage', { total: fmt(scan.count), start: m.offset + 1, end: scan.count }));
+    $('pairs').hidden = !m.pairs.length;
+    $('pairButtons').replaceChildren();
+    for (const { i, j, shared } of m.pairs) {
+      const btn = node('button', label(j) + ' → ' + label(i));
+      btn.append(node('span', t('sharedCount', { count: shared })));
+      btn.onclick = () => {
+        chooseStep(i, j);
+        if (matchMedia('(max-width:790px)').matches) $('gridBox').scrollIntoView({ block: 'center' });
+      };
+      $('pairButtons').append(btn);
     }
   }
   function notes() {
@@ -448,11 +515,12 @@ export function startViewer(initial, locales) {
     $('grid').setAttribute('aria-label', t('gridNavigation'));
     const m = p.matrix;
     set('tools', m.steps.length === 1 ? t('oneResult') : t('results', { count: fmt(m.steps.length) }));
-    set('rate', t('repeated', { rate: pct(m.repeated, m.lines) }));
+    set('rate', m.lines ? t('repeated', { rate: pct(m.repeated, m.lines) }) : t('noRate'));
     set('begin', m.steps.length ? label(0) : '');
     set('end', m.steps.length ? label(m.steps.length - 1) : '');
     $('emptyGrid').hidden = m.lines > 0 && m.steps.length > 1;
     set('emptyGrid', t('emptyGrid'));
+    renderEvidence();
     notes();
     finding();
     inspect();
@@ -462,13 +530,9 @@ export function startViewer(initial, locales) {
     p = profile;
     activeLoop = 0;
     index = peak();
-    step = nearest(p.matrix.steps, p.events[index]?.line ?? 0);
-    const run = p.matrix.loops[0];
-    if (run) {
-      step = run.start + run.period;
-      other = run.start;
-      index = nearest(p.events, p.matrix.steps[step].line);
-    } else other = p.matrix.steps[step]?.closest ?? null;
+    step = stepForEvent();
+    other = p.matrix.steps[step]?.closest ?? null;
+    if (p.scan.findings.length) selectFinding(p.scan.findings[0]);
     $('status').hidden = true;
     const el = $('gridBox');
     el.classList.remove('pop');
@@ -483,19 +547,42 @@ export function startViewer(initial, locales) {
     set('status', t(key));
   }
 
-  async function loadFile(file) {
+  let stopRead = () => {};
+  function loadFile(file) {
     if (!file) return;
-    const id = ++attempt;
+    stopRead();
+    if (file.size > 128 * 1024 * 1024) return showStatus('largeFile');
     showStatus('loading');
+    // The reader runs in an isolated worker from this same offline file.
+    const url = URL.createObjectURL(new Blob([$('program').textContent], { type: 'text/javascript' }));
+    let worker, timer;
+    const cancel = () => {
+      worker?.terminate();
+      clearTimeout(timer);
+      URL.revokeObjectURL(url);
+      stopRead = () => {};
+    };
+    stopRead = cancel;
     try {
-      if (file.size > 128 * 1024 * 1024) throw Error('large');
-      const result = await readProfile(file.stream());
-      if (id !== attempt) return;
-      local = result;
-      activate(result);
-    } catch (e) {
-      if (id !== attempt) return;
-      showStatus(e.message === 'large' ? 'largeFile' : 'invalidFile');
+      worker = new Worker(url);
+      timer = setTimeout(() => {
+        cancel();
+        showStatus('timeout');
+      }, 60000);
+      worker.onerror = () => {
+        cancel();
+        showStatus('readerError');
+      };
+      worker.onmessage = ({ data }) => {
+        cancel();
+        if (data.error) return showStatus(data.error);
+        local = data.profile;
+        activate(local);
+      };
+      worker.postMessage(file);
+    } catch {
+      cancel();
+      showStatus('readerError');
     }
   }
   language.onchange = render;
@@ -505,9 +592,16 @@ export function startViewer(initial, locales) {
     e.target.value = '';
   };
   $('save').onclick = () => saveCard(p);
+  $('note').onclick = () => {
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(new Blob([reviewNote(p)], { type: 'text/markdown' }));
+    link.download = 'wdmtg-review.md';
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 10000);
+  };
   for (const key of ['loop', 'steady', 'local'])
     $(key).onclick = () => {
-      attempt++;
+      stopRead();
       activate(key === 'local' ? local : demoProfile(key));
     };
   for (const key of ['timeline', 'flame'])
@@ -518,15 +612,14 @@ export function startViewer(initial, locales) {
   $('prev').onclick = () => chooseEvent(index - 1);
   $('next').onclick = () => chooseEvent(index + 1);
   $('jump').onclick = () => {
-    const loops = p.matrix.loops;
-    if (!loops.length) return chooseEvent(peak());
-    activeLoop = (activeLoop + 1) % loops.length;
-    const r = loops[activeLoop];
-    const next =
-      loops.length === 1 && step >= r.start + r.period && step < r.end ? step + 1 : r.start + r.period;
+    const runs = p.scan.findings;
+    if (!runs.length) return chooseEvent(peak());
+    activeLoop = (activeLoop + 1) % runs.length;
+    selectFinding(runs[activeLoop], runs.length === 1);
     finding();
-    chooseStep(next, next - r.period);
-    if (matchMedia('(max-width:790px)').matches) $('gridBox').scrollIntoView({ block: 'center' });
+    inspect();
+    if (step != null && matchMedia('(max-width:790px)').matches)
+      $('gridBox').scrollIntoView({ block: 'center' });
   };
   $('grid').onclick = (e) => {
     const n = p.matrix.steps.length,
@@ -545,7 +638,7 @@ export function startViewer(initial, locales) {
       e.preventDefault();
       const delta = ['ArrowRight', 'ArrowDown'].includes(e.key) ? 1 : -1;
       if (id === 'graph') chooseEvent(index + delta);
-      else chooseStep(step + delta);
+      else chooseStep(step == null ? 0 : step + delta);
     };
   window.addEventListener('dragover', (e) => {
     e.preventDefault();

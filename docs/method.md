@@ -6,11 +6,18 @@ The same JavaScript parser and overlap detector run in the CLI and the offline v
 
 ### Codex
 
-- A top-level `token_usage_record` with valid `payload.usage` is a per-response observation. The first usable record switches the reader from legacy events to response records for the rest of the file. Repeated response IDs count once. Unidentified records remain distinct and are flagged.
-- Earlier `event_msg` events with `payload.type = token_count` use adjacent differences of `info.total_token_usage`. Unchanged snapshots count zero. A decrease in any normalized category starts a new baseline and breaks a potential loop. That interval is omitted.
+- A top-level `token_usage_record` with valid `payload.usage` is a per-response observation. Repeated response IDs count once. Unidentified records remain distinct and are flagged.
+- Legacy `event_msg` events with `payload.type = token_count` use adjacent differences of `info.total_token_usage`. Unchanged snapshots count zero. A decrease in any normalized category starts a new baseline and breaks a potential loop. That interval is omitted.
 - If the first cumulative snapshot also includes `last_token_usage` bounded by it, only that latest amount counts. Otherwise the initial cumulative value is excluded to avoid charging the observed session for inherited history. A single cumulative snapshot without other evidence cannot establish a delta.
-- When only the last usage is present, adjacent identical values are collapsed. Two genuine requests with identical counters could be conflated. A delta may span multiple requests. Mixed logs can undercount if response records stop halfway through or overcount if legacy twins precede their response records.
+- When only the last usage is present, adjacent identical values are collapsed. Two genuine requests with identical counters could be conflated. A delta may span multiple requests.
 - Input is split into reported cache reads, cache writes if present, and the remaining fresh input. The parser assumes both cache fields are included in input. Invalid or negative observations are skipped. Reasoning is already included in output. No separate reasoning or total field is added.
+
+**Mixed sources** · In v0.2.0 the reader builds the two timelines independently. When both have measurable usage, `sources` holds the two subtotals and the name of the selected timeline. Only the selected observations contribute to the chart and total. The default is per-response data. The snapshot timeline wins only when all these conditions hold.
+
+1. It contains at least one cumulative delta, with no reset, omitted initial baseline or standalone last-only reading.
+2. It equals or exceeds the response subtotal in every category and has a larger total.
+
+For example, a 100-token response and a snapshot reporting the same 100 tokens yield 100 in either order. If a later snapshot reaches 150 and meets the conditions above, the viewer shows 150 and keeps the response subtotal of 100 visible. Matching numbers cannot prove shared identity. Either stream may omit activity. A mixed-source warning always accompanies the selection.
 
 References include the [Codex protocol definition](https://github.com/openai/codex/blob/main/codex-rs/protocol/src/protocol.rs) and a [report of repeated usage snapshots](https://github.com/openai/codex/issues/14489).
 
@@ -24,16 +31,34 @@ Usage observations need non-negative safe integers for input and output. Missing
 
 Codex function and custom tool outputs and Claude user tool-result blocks supply the text. Only supported text segments count. Each tool call ID contributes at most one accepted result. Tool names are restricted to a small fixed vocabulary. Images and empty results are skipped.
 
-1. Retain up to the last 128 accepted results and 8 Mi UTF-16 units, removing earlier whole results first. An individual result over that size is skipped.
-2. Split on line breaks, trim both ends, keep lines of at least 24 UTF-16 units, and deduplicate within each result. A line is repeated if an earlier result in this window contained it. The repeated fraction uses the sum of within-result set sizes as its denominator.
-3. For sets A and B, the cell intensity follows Jaccard similarity, the size of the intersection divided by the size of the union. Empty pairs score zero. The muted diagonal marks self-comparisons. Selecting a usage observation highlights the nearest result by line distance and its earlier match with the most shared lines, preferring the latest tie.
-4. For each lag from 1 to 12, require consecutive matches with at least five shared lines and similarity of at least 0.60. A run must cover at least six results and three full periods. The longest non-overlapping runs win, with shorter periods breaking ties. Recognized user prompts, compaction, malformed JSON, skipped results and counter resets break a run. The matrix still allows visual comparisons across boundaries.
-5. The orange span covers usage records whose source rows fall between the first and last matched result rows, inclusive. Calls may be concurrent. Timing proximity does not establish attribution. A fixed test suite or repeated boilerplate can trigger a candidate.
+### Full-session scan
 
-For example, consider trimmed result sets of 10 lines and 8 lines with 7 shared. The cell score is 7 / 11. The second result's repeat fraction is 7 / 8. The two-result window has 7 / 18 repeats. None of these quantities are token counts.
+As each accepted result arrives, the scanner compares it with up to 12 preceding results in the same segment. It keeps a rolling text budget of 8 Mi UTF-16 units. A single result above that size is skipped. Recognized prompts, compaction, malformed JSON, skipped results and counter resets break runs. Line numbers are one-based and count physical rows, including blank ones. Two tool results can share a row.
 
-## Display and limits
+- **Possible loop** · Each pair at a fixed distance shares at least five distinct long lines and has a Jaccard similarity of at least 0.60. The run must contain at least six results and span at least three complete periods. A distance of four therefore needs at least twelve results.
+- **Repeated short output** · When there are fewer than five distinct long lines, three adjacent identical results after trimming can still flag an error or status message. The comparison uses the full trimmed text locally. Only measurements leave the reader.
+- **Overlapping calls** · If the later call in a matching pair was issued before the earlier result returned, its output can reflect parallel work. Missing call IDs limit this check.
+- **Repeated output with progress** · A matching pair with an increasing counter and the same total may be polling. The reader recognizes a limited set of English line prefixes such as `Finished 3 of 12`, `Progress: 50%` and `Step 2/5`. A timestamp alone supplies no such evidence. Call overlap takes precedence.
 
-- Timeline bars show observations in file order. On dense traces, each bucket shows the highest total in that bucket. Use arrow keys for individual records. The flame graph shows the session, then observations sized by token count, then their token categories. It is an accounting hierarchy, not a reconstructed execution stack.
-- The browser caps file size at 128 MiB. Both readers cap a row at 16 Mi UTF-16 units and the profile at 20,000 accepted usage observations. The CLI streams UTF-8 and keeps the recent tool window plus counters, IDs and markers. It does not automatically join split sessions or subagent files.
-- A report contains fixed labels, numeric counters, row positions, compact markers and similarity counts. The browser does not save input files. Opening another file replaces the current local analysis. A saved report may still reveal behavior and frequency, so share only after review.
+Each run requires consecutive pairs of the same kind. All kinds require three full periods. The longest non-overlapping candidates win, with shorter periods breaking ties. The report keeps up to 64 findings. The Markdown summary includes the first five. The initial pair retains its row numbers, tool categories and distinct long-line counts even when it leaves the matrix. A change to the order or a single inserted result can break a run. Repeated boilerplate and tests can create a match even when work is progressing.
+
+### Recent matrix
+
+The matrix retains up to 128 accepted results within 8 Mi UTF-16 units, evicting earlier whole results first. Its percentage applies only to that window. The matrix can compare across segment boundaries. **Most shared lines** lists up to three pairs in the same segment with at least five long lines in common.
+
+Both the scanner and matrix split text on newlines, trim each line and keep a set of distinct lines of at least 24 UTF-16 units per result. Cell brightness follows the size of the intersection divided by the size of the union. Empty pairs score zero. The diagonal is muted. A line contributes to the repeated count when any earlier result in the window contains it. The denominator is the sum of the set sizes.
+
+For example, consider results with 10 and 8 distinct long lines, 7 of them shared. Cell similarity is 7 / 11. The second result repeats 7 / 8 of its own lines. The window has 7 / 18 repeated lines. These fractions measure text overlap.
+
+## Usage and chart selection
+
+- The timeline follows file order. Dense traces display the largest observation per bucket. Use arrow keys for individual records. The flame graph groups the session into observations sized by token count, then token categories.
+- Selecting a usage observation highlights the nearest result by row distance and its earlier match with the most shared lines, preferring the latest tie. Observations before a truncated matrix have no linked cell.
+- Orange spans cover usage observations between the first and last matched result rows, inclusive. Calls can be concurrent. Nearby usage cannot establish attribution, wasted tokens or charges.
+
+## Files, limits and exports
+
+- The CLI and offline viewer detect Zstandard by its frame signature, including on stdin. They bundle [fzstd 0.1.1](https://github.com/101arrowz/fzstd) with [its MIT license and local changes](../src/vendor/fzstd.js). The reader accepts windows up to 128 MiB. It cannot use external dictionaries and does not verify frame checksums. For files that require a different decoder, pipe the decoded JSONL into `node bin/wdmtg.js -`.
+- Browser imports run in a local worker, with a 60-second timeout and a 128 MiB cap on each of the file and decoded data. A failed import leaves the previous view visible with an error. The CLI streams UTF-8. Both readers limit one JSONL row to 16 Mi UTF-16 units and each usage timeline to 20,000 accepted observations. IDs and markers require additional memory. The reader never joins split sessions or subagent files automatically.
+- JSON schema version 2 adds `sources` and `scan`. The latter includes accepted result count, full-session findings, a `limited` count of history evictions due to text size and a `truncated` flag for candidate limits. Finding indices are zero-based across the session. `matrix.loops` contains only possible loops wholly inside the window, with indices relative to `matrix.offset`. Add one to a global result index to obtain its on-screen number.
+- The browser does not save input files. Successful imports replace the current local analysis. Exports contain fixed labels, numeric measurements and row positions. Even a summary may reveal activity patterns. Review it before sharing.

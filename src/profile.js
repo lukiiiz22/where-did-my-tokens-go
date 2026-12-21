@@ -1,4 +1,7 @@
-import { limits, compareResults, findLoops, sumUsage } from './metrics.js';
+import { limits, compareResults, sumUsage } from './metrics.js';
+import { createScanner } from './scan.js';
+import { Decompress } from './vendor/fzstd.js';
+import { selectUsage } from './accounting.js';
 
 const valid = (value) => Number.isSafeInteger(value) && value >= 0;
 const fields = ['fresh', 'read', 'write', 'out'];
@@ -50,7 +53,9 @@ function extractText(body) {
 }
 
 export function createProfiler() {
-  const events = [];
+  const responses = [],
+    snapshots = [];
+  const scanner = createScanner();
   const results = [];
   const marks = [];
   const responseIds = new Map(),
@@ -63,8 +68,8 @@ export function createProfiler() {
     retained = 0,
     resultCount = 0;
   let last = null,
-    useRecords = false,
-    lastOnly = null;
+    lastOnly = null,
+    hasStandaloneSnapshots = false;
   const quality = {
     malformed: 0,
     invalidUsage: 0,
@@ -103,6 +108,7 @@ export function createProfiler() {
       if (kind === 'message' && usage.out >= prior.out) Object.assign(prior, usage);
       return;
     }
+    const events = kind === 'delta' || kind === 'last' ? snapshots : responses;
     if (events.length >= limits.records)
       throw Error('More than 20,000 usage records. Use a shorter transcript.');
     const event = { line, kind, ...usage };
@@ -112,10 +118,6 @@ export function createProfiler() {
 
   function legacy(info) {
     if (!info) return; // empty rate limit ping
-    if (useRecords) {
-      quality.suppressed++;
-      return;
-    }
     const total = counters(info.total_token_usage);
     const recent = counters(info.last_token_usage);
     if (!total) {
@@ -127,6 +129,7 @@ export function createProfiler() {
         quality.duplicateUsage++;
         return;
       }
+      hasStandaloneSnapshots = true;
       record(recent, 'last');
       lastOnly = recent;
       last = null;
@@ -156,7 +159,8 @@ export function createProfiler() {
   }
 
   function toolStart(id, name) {
-    if (usableId(id)) tools.set(id, toolTypes.get(name) ?? 'Tool');
+    if (usableId(id) && !tools.has(id) && !completed.has(id))
+      tools.set(id, { tool: toolTypes.get(name) ?? 'Tool', issuedAfter: resultCount });
   }
 
   function toolEnd(id, body) {
@@ -173,7 +177,10 @@ export function createProfiler() {
     if (usableId(id)) completed.add(id);
     resultCount++;
     retained += text.length;
-    results.push({ text, line, tool: tools.get(id) ?? 'Tool', segment });
+    const call = tools.get(id);
+    const result = { text, line, tool: call?.tool ?? 'Tool', segment };
+    scanner.push({ ...result, issuedAfter: call?.issuedAfter });
+    results.push(result);
     tools.delete(id);
     while (results.length > limits.results || retained > limits.retainedChars) {
       retained -= results.shift().text.length;
@@ -183,6 +190,7 @@ export function createProfiler() {
   function ingest(row) {
     if (!row || typeof row !== 'object') {
       quality.malformed++;
+      segment++;
       return;
     }
     const p = row.payload;
@@ -198,7 +206,6 @@ export function createProfiler() {
         quality.invalidUsage++;
         return;
       }
-      useRecords = true;
       if (!usableId(p.response_id)) quality.noId++;
       record(u, 'response', usableId(p.response_id) ? p.response_id : null);
     }
@@ -249,34 +256,72 @@ export function createProfiler() {
   }
 
   function finish() {
+    const { events, sources } = selectUsage(responses, snapshots, quality, hasStandaloneSnapshots);
     if (!events.length && !results.length)
       throw Error('No supported token usage or text tool results in this file.');
     const matrix = compareResults(results);
+    const scan = scanner.finish();
+    const offset = resultCount - results.length;
+    const loops = scan.findings
+      .filter((run) => run.kind === 'cycle' && run.start >= offset)
+      .map(({ start, end, period, score }) => ({ start: start - offset, end: end - offset, period, score }));
     return {
-      version: 1,
+      version: 2,
+      scan,
+      sources,
       provider,
       quality,
       events,
       marks,
       totals: sumUsage(events),
-      matrix: { ...matrix, offset: resultCount - results.length, loops: findLoops(matrix) },
+      matrix: { ...matrix, offset, loops },
     };
   }
   return { push, finish };
 }
 
-// Both CLI and browser use this single streaming path. The limit applies to
-// a logical line, independent of the byte boundaries of the UTF-8 stream.
-export async function readProfile(chunks) {
-  const decoder = new TextDecoder('utf-8', { fatal: true });
+// Detect Zstandard by its frame signature so stdin and files behave alike.
+// Handle the first four bytes independently of input chunk boundaries.
+export async function readProfile(chunks, { maxBytes = Infinity } = {}) {
   const profiler = createProfiler();
-  let rest = '';
-  for await (const chunk of chunks) {
-    const lines = (rest + decoder.decode(chunk, { stream: true })).split('\n');
-    rest = lines.pop();
+  const decoder = new TextDecoder('utf-8', { fatal: true });
+  let rest = '',
+    size = 0;
+  function accept(bytes) {
+    size += bytes.length;
+    if (size > maxBytes) throw Error('large');
+    const rows = (rest + decoder.decode(bytes, { stream: true })).split('\n');
+    rest = rows.pop();
     if (rest.length > limits.lineChars) throw Error('A JSONL row exceeds 16 Mi characters.');
-    for (const line of lines) profiler.push(line);
+    for (const row of rows) profiler.push(row);
   }
+  const header = new Uint8Array(4);
+  let filled = 0,
+    unpack;
+  function feed(chunk, final = false) {
+    if (!unpack) return accept(chunk);
+    try {
+      unpack.push(chunk, final);
+    } catch (error) {
+      if (typeof error.code === 'number' || error instanceof RangeError)
+        throw Error('Invalid or unsupported Zstandard stream. Use zstd -dc and pipe to wdmtg -.');
+      throw error;
+    }
+  }
+  for await (const chunk of chunks) {
+    if (filled < header.length) {
+      const used = Math.min(header.length - filled, chunk.length);
+      header.set(chunk.subarray(0, used), filled);
+      filled += used;
+      if (filled < 4) continue;
+      const signature = new DataView(header.buffer).getUint32(0, true);
+      if (signature === 0xfd2fb528 || signature >>> 4 === 0x184d2a5) unpack = new Decompress(accept);
+      feed(header);
+      feed(chunk.subarray(used));
+    } else feed(chunk);
+  }
+  if (filled < 4) accept(header.subarray(0, filled));
+  if (unpack) feed(new Uint8Array(), true);
   rest += decoder.decode();
   if (rest) profiler.push(rest);
   return profiler.finish();
