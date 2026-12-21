@@ -1,0 +1,43 @@
+{
+  "name": "where-did-my-tokens-go",
+  "version": "0.1.0",
+  "description": "Profile Codex and Claude Code sessions locally. Find repeated tool output and inspect token usage.",
+  "type": "module",
+  "bin": {
+    "wdmtg": "bin/wdmtg.js"
+  },
+  "files": [
+    "bin",
+    "src",
+    "viewer",
+    "README.md",
+    "docs/method.md",
+    "README.zh-CN.md",
+    "docs/preview.png"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "node --test",
+    "demo": "node bin/wdmtg.js --demo --html dist/wdmtg.html --force",
+    "start": "node bin/wdmtg.js --demo"
+  },
+  "keywords": [
+    "codex",
+    "claude-code",
+    "tokens",
+    "profiling",
+    "local-first"
+  ],
+  "license": "MIT",
+  "author": "lukiiiz22",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/lukiiiz22/where-did-my-tokens-go.git"
+  },
+  "homepage": "https://github.com/lukiiiz22/where-did-my-tokens-go#readme",
+  "bugs": {
+    "url": "https://github.com/lukiiiz22/where-did-my-tokens-go/issues"
+  }
+}

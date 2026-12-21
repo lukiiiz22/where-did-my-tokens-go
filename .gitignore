@@ -1,0 +1,9 @@
+/work/
+/dist/
+/reports/
+*.jsonl
+*.ndjson
+*.tgz
+.DS_Store
+node_modules/
+.env*
