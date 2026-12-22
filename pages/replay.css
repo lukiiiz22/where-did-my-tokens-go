@@ -1,0 +1,620 @@
+main {
+  padding: 0 0 44px;
+}
+.nav .primary {
+  background: transparent;
+  border: 1px solid #41515b;
+  color: var(--fg);
+}
+.nav .primary:hover {
+  color: var(--mint);
+  border-color: var(--mint);
+}
+#replay {
+  border-bottom: 1px solid var(--line);
+  --signal: var(--mint);
+  background: #0d1318;
+}
+#replay.alert {
+  --signal: var(--gold);
+}
+.stage {
+  max-width: 1192px;
+  padding: clamp(36px, 6vh, 75px) 4% clamp(34px, 6vh, 68px);
+  margin: 0 auto;
+}
+.headline {
+  text-align: center;
+  margin-bottom: clamp(36px, 5.5vh, 68px);
+  animation: appear 0.38s both;
+}
+.headline h1 {
+  font-size: clamp(40px, 5.3vw, 74px);
+  letter-spacing: -0.04em;
+  font-weight: 650;
+}
+.headline span {
+  color: var(--mint);
+  white-space: nowrap;
+}
+.headline p {
+  font-size: clamp(16px, 1.65vw, 19px);
+  letter-spacing: -0.012em;
+  text-wrap: balance;
+  color: var(--dim);
+  margin: 14px auto 0;
+}
+.transport,
+.axis,
+.signal,
+.launch,
+.command,
+#copy,
+#alertStep {
+  display: flex;
+  align-items: center;
+}
+.transport {
+  gap: 15px;
+}
+#play {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: var(--mint);
+  color: #0c1915;
+  transition:
+    transform 0.15s,
+    background 0.15s;
+}
+#play:hover {
+  background: #a7ffdb;
+  transform: scale(1.06);
+}
+#play:active {
+  transform: scale(0.97);
+}
+.trackName {
+  display: grid;
+  gap: 3px;
+}
+.trackName strong {
+  font-size: 16px;
+  font-weight: 570;
+}
+#position,
+.count span,
+.axis,
+.launch p {
+  color: var(--dim);
+  font: 13px/1.4 var(--mono);
+}
+.count {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+  display: flex;
+  align-items: baseline;
+  gap: 9px;
+}
+.count strong {
+  font-size: clamp(27px, 3vw, 38px);
+  font-weight: 580;
+  letter-spacing: -0.05em;
+}
+#timeline {
+  height: clamp(140px, 22vh, 238px);
+  position: relative;
+  margin: 22px 0 8px;
+  padding: 9px 0 0;
+  border-bottom: 1px solid #46535a;
+  background: repeating-linear-gradient(to top, transparent 0 calc(25% - 1px), #1e2b316b calc(25% - 1px) 25%);
+}
+.bars {
+  display: grid;
+  grid-template-columns: repeat(48, minmax(0, 1fr));
+  height: 100%;
+  align-items: end;
+}
+.bars span {
+  display: block;
+  margin: 0 12%;
+  background: #293e46;
+  mask-image: repeating-linear-gradient(to top, black 0 6px, transparent 6px 8px);
+  transition: background-color 130ms ease-out;
+}
+.bars .played {
+  background: var(--mint);
+}
+.bars .repeated {
+  background: var(--gold);
+}
+#timeline::after {
+  content: '';
+  position: absolute;
+  left: var(--playhead);
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  transform: translateX(-50%);
+  background: #eafffb;
+  box-shadow: 0 0 7px #cbfff749;
+  pointer-events: none;
+}
+#timeline::before {
+  content: '';
+  position: absolute;
+  left: var(--playhead);
+  top: -4px;
+  height: 9px;
+  width: 9px;
+  transform: translateX(-50%);
+  background: #eafffb;
+  border-radius: 50%;
+}
+#marker {
+  pointer-events: none;
+  position: absolute;
+  inset-block: 0;
+  width: 1px;
+  border-left: 1px dashed var(--gold);
+}
+#marker span {
+  position: absolute;
+  top: -22px;
+  transform: translateX(-50%);
+  color: var(--gold);
+  font: 12px var(--mono);
+}
+#cursor {
+  opacity: 0;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  cursor: ew-resize;
+  appearance: none;
+}
+#cursor::-webkit-slider-thumb {
+  appearance: none;
+  width: calc(100% / 48);
+  height: 40px;
+}
+#cursor::-moz-range-thumb {
+  width: calc(100% / 48);
+  height: 40px;
+}
+#timeline:has(:focus-visible) {
+  outline: 2px solid var(--mint);
+  outline-offset: 4px;
+}
+.axis {
+  justify-content: space-between;
+  font-size: 12px;
+}
+.signal,
+.launch {
+  justify-content: space-between;
+  gap: 18px;
+}
+.signal {
+  margin: 26px 0 30px;
+}
+.readout {
+  border-left: 3px solid var(--signal);
+  padding-left: 16px;
+}
+.readout strong {
+  color: var(--signal);
+  font-size: 19px;
+  font-weight: 610;
+  letter-spacing: -0.018em;
+}
+.readout p {
+  font-size: 15px;
+  color: var(--dim);
+  margin-top: 3px;
+}
+#alertStep {
+  flex-shrink: 0;
+  border: 1px solid #44535d;
+  border-radius: 7px;
+  font-size: 14px;
+  font-weight: 530;
+  padding: 10px 14px;
+  gap: 9px;
+}
+#alertStep svg {
+  color: var(--gold);
+}
+#alertStep:hover {
+  color: var(--gold);
+  border-color: var(--gold);
+}
+.launch {
+  border-top: 1px solid var(--line);
+  padding-top: 27px;
+}
+.launch h2 {
+  font-size: 21px;
+  font-weight: 580;
+  letter-spacing: -0.02em;
+}
+.launch p {
+  font:
+    14px/1.45 -apple-system,
+    BlinkMacSystemFont,
+    'Segoe UI',
+    sans-serif;
+  margin-top: 5px;
+}
+.command {
+  position: relative;
+  background: #070c10;
+  border: 1px solid #324048;
+  border-radius: 9px;
+  gap: 26px;
+  padding: 7px 7px 7px 19px;
+}
+.command code {
+  color: #eff8f9;
+  font: 15px/1.5 var(--mono);
+  user-select: all;
+}
+.command code::before {
+  content: '$';
+  color: var(--mint);
+  margin-right: 11px;
+}
+#copy {
+  border-radius: 5px;
+  color: #081615;
+  background: var(--mint);
+  font-size: 14px;
+  font-weight: 600;
+  gap: 8px;
+  padding: 10px;
+  min-width: 96px;
+  justify-content: center;
+}
+#copy:hover {
+  background: #abffda;
+}
+#copyStatus {
+  position: absolute;
+  height: 1px;
+  width: 1px;
+  overflow: hidden;
+  clip-path: inset(100%);
+}
+#copyStatus.manual {
+  left: 0;
+  top: calc(100% + 4px);
+  font-size: 13px;
+  height: auto;
+  width: auto;
+  clip-path: none;
+  color: var(--mint);
+}
+#compare {
+  padding-top: clamp(48px, 8vh, 96px);
+}
+#compare,
+.experiment {
+  padding-inline: 16px;
+}
+#question {
+  font-size: clamp(29px, 3.9vw, 50px);
+  line-height: 1.1;
+  text-wrap: balance;
+  font-weight: 640;
+  letter-spacing: -0.048em;
+}
+@media (max-width: 880px) {
+  .stage {
+    padding-inline: 5%;
+  }
+  .command {
+    gap: 10px;
+    padding-left: 12px;
+  }
+  .command code {
+    font-size: 13px;
+  }
+  .launch {
+    gap: 10px;
+  }
+  .navlinks {
+    gap: 14px;
+  }
+}
+@media (max-width: 760px) {
+  .navlinks .primary {
+    display: none;
+  }
+  .launch {
+    display: grid;
+    gap: 14px;
+    grid-template-columns: minmax(0, 1fr);
+    padding-top: 20px;
+  }
+  .command {
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .launchIntro {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 3px 9px;
+  }
+  .launch p {
+    margin: 0;
+  }
+  .headline {
+    margin-bottom: 30px;
+  }
+  .headline p {
+    max-width: 490px;
+    font-size: 16px;
+  }
+  .signal {
+    margin: 22px 0;
+  }
+  #timeline {
+    height: clamp(111px, 17vh, 175px);
+  }
+  .bars span {
+    margin: 0 14%;
+    mask-image: repeating-linear-gradient(to top, black 0 4px, transparent 4px 6px);
+  }
+}
+@media (max-width: 570px) {
+  .stage {
+    padding: 30px 5% 40px;
+  }
+  .headline h1 {
+    font-size: clamp(36px, 9.5vw, 47px);
+    max-width: 10.6em;
+    margin: auto;
+  }
+  .headline p {
+    max-width: 380px;
+    font-size: 15px;
+    margin-top: 12px;
+  }
+  .nav {
+    padding-inline: 5%;
+  }
+  .navlinks .compareLink {
+    display: none;
+  }
+  #play {
+    width: 40px;
+    height: 40px;
+  }
+  .transport {
+    gap: 10px;
+  }
+  .trackName {
+    gap: 2px;
+  }
+  .trackName strong {
+    font-size: 14px;
+  }
+  #position,
+  .count span {
+    font-size: 11px;
+  }
+  .count {
+    display: grid;
+    text-align: right;
+    gap: 1px;
+    line-height: 1.14;
+  }
+  .count strong {
+    font-size: 23px;
+  }
+  #timeline {
+    margin-top: 26px;
+  }
+  .axis {
+    font-size: 10px;
+  }
+  .readout {
+    display: contents;
+  }
+  .readout strong {
+    font-size: 16px;
+    line-height: 1.25;
+  }
+  .readout p {
+    grid-row: 2;
+    grid-column: 1/-1;
+    font-size: 14px;
+    min-height: 3em;
+    margin: 0;
+  }
+  .signal {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 5px 8px;
+    margin: 15px 0 20px;
+  }
+  #alertStep {
+    font-size: 12px;
+    gap: 5px;
+    padding: 10px 8px;
+  }
+  .command {
+    padding: 9px 9px 9px 13px;
+  }
+  .command code {
+    font-size: 14px;
+    max-width: 28ch;
+    overflow-wrap: anywhere;
+  }
+  .command code::before {
+    display: none;
+  }
+  #copy {
+    min-width: 78px;
+    padding: 12px 8px;
+    gap: 6px;
+    font-size: 13px;
+  }
+  .launch h2 {
+    font-size: 18px;
+  }
+  .launch p {
+    font-size: 13px;
+  }
+}
+@media (max-width: 380px) {
+  #play {
+    width: 34px;
+    height: 34px;
+  }
+  .trackName strong {
+    font-size: 12px;
+  }
+  .command code {
+    font-size: 12px;
+  }
+  .signal {
+    margin-bottom: 14px;
+  }
+  .readout strong {
+    font-size: 14px;
+  }
+  #position {
+    font-size: 10px;
+  }
+  .command {
+    padding: 7px 7px 7px 10px;
+    gap: 5px;
+  }
+  .count strong {
+    font-size: 18px;
+  }
+  #copy {
+    min-width: 66px;
+  }
+  #copy svg {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bars span,
+  #play {
+    transition: none;
+  }
+}
+
+@media (min-width: 761px) and (max-height: 760px) {
+  .stage {
+    padding-block: 32px;
+  }
+  .headline {
+    margin-bottom: 30px;
+  }
+  .headline h1 {
+    font-size: clamp(44px, 5vw, 59px);
+  }
+  .signal {
+    margin-block: 20px;
+  }
+  .launch {
+    padding-top: 20px;
+  }
+}
+@media (max-width: 760px) and (max-height: 760px) {
+  .nav {
+    min-height: 52px;
+  }
+  .stage {
+    padding-block: 22px 32px;
+  }
+  .headline {
+    margin-bottom: 22px;
+  }
+  .headline h1 {
+    font-size: clamp(31px, 8vw, 40px);
+  }
+  .headline p {
+    margin-top: 8px;
+    font-size: 14px;
+  }
+  #timeline {
+    margin-top: 19px;
+    height: 15vh;
+    min-height: 70px;
+  }
+  .signal {
+    margin-block: 11px;
+    gap: 3px 8px;
+  }
+  .readout p {
+    font-size: 13px;
+  }
+  .launch {
+    padding-top: 13px;
+    gap: 9px;
+  }
+  .launch h2 {
+    font-size: 16px;
+  }
+  .launch p {
+    font-size: 12px;
+  }
+  .launchIntro {
+    gap: 3px 7px;
+  }
+}
+@media (max-width: 570px) and (max-height: 610px) {
+  .nav {
+    min-height: 46px;
+  }
+  .stage {
+    padding-top: 14px;
+  }
+  .headline {
+    margin-bottom: 14px;
+  }
+  .headline p {
+    font-size: 13px;
+    line-height: 1.36;
+  }
+  .axis {
+    font-size: 9px;
+  }
+  .signal {
+    margin-block: 7px 10px;
+  }
+  .readout p {
+    min-height: 2.8em;
+    line-height: 1.4;
+  }
+  #timeline {
+    margin: 15px 0 5px;
+    height: 13vh;
+  }
+  #marker span {
+    font-size: 10px;
+    top: -18px;
+  }
+  .launch {
+    padding-top: 9px;
+    gap: 7px;
+  }
+  .launch h2 {
+    font-size: 15px;
+  }
+  .launch p {
+    font-size: 11px;
+  }
+}

@@ -8,17 +8,17 @@
       http-equiv="Content-Security-Policy"
       content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'"
     />
-    <title>Which trace repeats? · Where Did My Tokens Go?</title>
+    <title>Where Did My Tokens Go? · Live loop detection</title>
     <link rel="canonical" href="https://lukiiiz22.github.io/where-did-my-tokens-go/" />
     <meta
       name="description"
-      content="Two synthetic Codex sessions have the same token counts and repeated lines. Spot the four-step pattern, then inspect the evidence."
+      content="Replay a Codex session and see the first loop alert. Monitor Codex and Claude Code locally with one npx command."
     />
-    <meta property="og:title" content="Where Did My Tokens Go? Which trace repeats every four steps?" />
+    <meta property="og:title" content="Where Did My Tokens Go? · Is your agent stuck in a loop?" />
     <meta property="og:type" content="website" />
     <meta
       property="og:description"
-      content="The same token counts and tool results, in a different order. Compare two synthetic Codex traces."
+      content="Watch a four-step loop emerge in a synthetic Codex session. Scrub through the results or replay them in your terminal."
     />
     <meta property="og:url" content="https://lukiiiz22.github.io/where-did-my-tokens-go/" />
     <meta property="og:image" content="https://lukiiiz22.github.io/where-did-my-tokens-go/preview.png" />
@@ -26,7 +26,7 @@
     <meta property="og:image:height" content="640" />
     <meta
       property="og:image:alt"
-      content="Trace A has scattered bright squares. Trace B has stripes that repeat every four tool results."
+      content="A synthetic Codex replay highlights the first loop alert at result 24."
     />
     <meta name="twitter:card" content="summary_large_image" />
     <link rel="icon" href="data:," />
@@ -147,19 +147,13 @@
         background: #9cf8d9;
         color: #071812;
       }
-      main {
-        padding: clamp(23px, 4vh, 46px) 16px 32px;
-      }
       h1,
       h2,
       p {
         margin: 0;
       }
       h1 {
-        font-size: clamp(35px, 4.3vw, 57px);
-        font-weight: 675;
         line-height: 1.09;
-        letter-spacing: -0.048em;
         text-wrap: balance;
       }
       .intro {
@@ -428,12 +422,6 @@
         .navlinks {
           gap: 12px;
         }
-        .navlinks .primary {
-          display: none;
-        }
-        main {
-          padding-top: 29px;
-        }
         .kicker {
           font-size: 10px;
         }
@@ -499,9 +487,6 @@
         .mini {
           display: none;
         }
-        h1 {
-          font-size: clamp(29px, 8.45vw, 36px);
-        }
         .kicker {
           letter-spacing: 0.1em;
         }
@@ -531,6 +516,7 @@
           transition: none !important;
         }
       }
+      /* REPLAY_STYLES */
     </style>
   </head>
   <body>
@@ -552,6 +538,7 @@
           ><span>WhereDidMy<b>TokensGo?</b></span></a
         >
         <nav class="navlinks">
+          <a href="#compare" class="compareLink">Compare traces ↓</a>
           <a href="https://github.com/lukiiiz22/where-did-my-tokens-go">GitHub ↗</a
           ><a
             class="primary"
@@ -562,9 +549,91 @@
       </div>
     </header>
     <main>
-      <section class="intro">
-        <p class="kicker">Two synthetic Codex sessions</p>
-        <h1>Which trace repeats every four steps?</h1>
+      <section id="replay" aria-labelledby="title">
+        <div class="stage">
+          <div class="headline">
+            <h1 id="title">Is your agent stuck <span>in a loop?</span></h1>
+            <p>Watch Codex and Claude Code sessions locally. Catch repeated tool output as it happens.</p>
+          </div>
+          <div class="transport">
+            <button type="button" id="play" aria-label="Play replay">
+              <svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="currentColor">
+                <path id="playGlyph" d="M5 2L18 10 5 18Z" />
+              </svg>
+            </button>
+            <div class="trackName">
+              <strong>Synthetic Codex session</strong>
+              <span id="position"></span>
+            </div>
+            <div class="count"><strong id="tokens"></strong> <span>tokens</span></div>
+          </div>
+          <div id="timeline">
+            <div class="bars" id="bars" aria-hidden="true"></div>
+            <div id="marker" aria-hidden="true"><span>#24</span></div>
+            <input
+              aria-label="Replay by tool result"
+              type="range"
+              id="cursor"
+              min="1"
+              max="48"
+              value="24"
+              step="1"
+              aria-describedby="chartKey"
+            />
+          </div>
+          <div class="axis" id="chartKey">
+            <span>#1</span><span>Distinct long lines per tool result</span><span>#48</span>
+          </div>
+          <div class="signal">
+            <div class="readout" role="status" aria-atomic="true">
+              <strong id="signalTitle"></strong>
+              <p id="signalText"></p>
+            </div>
+            <button id="alertStep" type="button">
+              <svg
+                width="16"
+                height="16"
+                viewBox="0 0 16 16"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.6"
+                aria-hidden="true"
+              >
+                <path d="M3 14V2c4-3 6 3 10 0v7C9 12 7 6 3 9" />
+              </svg>
+              First alert
+            </button>
+          </div>
+          <div class="launch">
+            <div class="launchIntro">
+              <h2>Try it in your terminal</h2>
+              <p>Node.js 20+ · <a href="watch-demo.gif">Terminal GIF ↗</a></p>
+            </div>
+            <div class="command">
+              <code id="command">npx where-did-my-tokens-go watch --demo</code>
+              <button id="copy" type="button" aria-label="Copy demo command">
+                <svg
+                  width="17"
+                  height="17"
+                  viewBox="0 0 20 20"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.65"
+                  aria-hidden="true"
+                >
+                  <rect x="7" y="7" width="10.5" height="11" rx="1.5" />
+                  <path d="M4.5 13H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h7a2 2 0 0 1 2 2v.5" />
+                </svg>
+                <span>Copy</span>
+              </button>
+              <span id="copyStatus" role="status"></span>
+            </div>
+          </div>
+        </div>
+      </section>
+      <section class="intro" id="compare" aria-labelledby="question">
+        <p class="kicker">Compare two synthetic sessions</p>
+        <h2 id="question">Which trace repeats every four steps?</h2>
         <p class="sub">
           Both have <strong>1,718,616 tokens</strong>, the same <strong>48 tool results</strong> and
           <strong>59.9% repeated long lines</strong>.
@@ -645,6 +714,10 @@
     </main>
     <footer>
       <div class="footerInner">
+        <a href="#replay">Back to replay ↑</a>
+        <a href="https://github.com/lukiiiz22/where-did-my-tokens-go#watch-your-own-session"
+          >Watch your own session ↗</a
+        >
         <span>wdmtg · v{{VERSION}} · MIT</span><span>Synthetic examples only · No file uploads</span>
       </div>
     </footer>
@@ -662,6 +735,7 @@
       byId('note').href = URL.createObjectURL(
         new Blob([byId('report').textContent], { type: 'text/markdown' }),
       );
+      /* REPLAY_SCRIPT */
       const plots = ids.map((id, k) => {
         const trace = model[id],
           name = names[k];
@@ -777,7 +851,7 @@
           p.ctx.drawImage(p.base, 0, 0);
         }
         plots[0].button.focus({ preventScroll: true });
-        window.scrollTo(0, 0);
+        byId('compare').scrollIntoView({ block: 'start' });
       };
     </script>
   </body>

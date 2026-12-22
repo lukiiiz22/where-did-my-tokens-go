@@ -1,40 +1,39 @@
 # Where Did My Tokens Go?
 
-**Catch a coding agent repeating itself while it runs.** Watch a local Codex or Claude Code session, find the first repeated result and inspect nearby token usage. No API key, server or telemetry.
+**Is your coding agent stuck in a loop?** Watch Codex and Claude Code sessions in real time. When tool output starts repeating, see the first two results worth comparing and how many tokens the session has used so far. Analysis runs locally, with no API key or uploads.
 
-[**Try the interactive demo**](https://lukiiiz22.github.io/where-did-my-tokens-go/) · [**Download the offline viewer**](https://github.com/lukiiiz22/where-did-my-tokens-go/releases/latest/download/wdmtg.html) · [How the numbers work](docs/method.md)
+[**Try the interactive replay**](https://lukiiiz22.github.io/where-did-my-tokens-go/) · [Watch your own session](#watch-your-own-session) · [Download the offline viewer](https://github.com/lukiiiz22/where-did-my-tokens-go/releases/latest/download/wdmtg.html)
 
-Run the local picker with Node.js 20 or newer. Press **D** to try the live demo without reading any sessions.
-
-```sh
-npx where-did-my-tokens-go
-```
-
-![The synthetic loop demo. Bright diagonals begin at tool result 13 and recur every four results.](docs/preview.png)
-
-## Try it in a minute
-
-Can you spot a four-step pattern when both sessions have exactly the same token counts? [Try the two synthetic traces](https://lukiiiz22.github.io/where-did-my-tokens-go/). The online demo uses synthetic data only.
-
-Open the downloaded HTML file in a modern browser. Switch between **Loop demo** and **Steady demo**. Both contain 48 synthetic tool results. One repeats a four-step sequence from result 13 through 48. Click a bright cell to compare two results, or select a usage bar to find its line in the original transcript.
-
-Choose **Open JSONL** for one `.jsonl` or `.jsonl.zst` session. The downloaded viewer analyzes it locally. Use the arrow keys to explore the charts. **Save review note** exports an English Markdown summary with line numbers. **Share image** saves a PNG.
-
-**What to check first** · In the Loop demo, compare JSONL lines 40 and 52. They share 31 distinct long lines. The same pattern continues every four results. In your own trace, check whether the later call could use the earlier answer and whether anything changed in between.
-
-The viewer always opens in English. Use the language menu to switch to Simplified Chinese for the current session. Both languages work offline.
-
-## Watch a session
-
-Try a ten-second replay with **no access to your logs**.
+Run this synthetic demo with Node.js 20 or newer. It reads no session files.
 
 ```sh
 npx where-did-my-tokens-go watch --demo
 ```
 
-The first loop alert arrives at result **#24**. By then, results #13–24 form three passes through a four-step sequence. The replay keeps running until #48 without sending the same alert again.
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/watch-demo.png">
+  <img src="docs/watch-demo.gif" alt="The wdmtg terminal replay flags a possible four-step loop at tool result 24 and points to JSONL lines 40 and 52.">
+</picture>
 
-For the interactive picker, omit `watch --demo`. Press **Y** to find local sessions or **D** for the replay. Pressing Enter exits without reading your logs. With no terminal attached, an empty command prints help.
+**The pattern starts at #13. The first alert arrives at #24.** By then the agent has completed three passes through a four-step sequence. The same run continues to #48 without another alert. The recording pauses briefly at the first alert and the end.
+
+Running from a clone of this repository? Use `npx where-did-my-tokens-go@latest watch --demo` to load the published package. Without a version, `npx` may look for the executable in the checkout.
+
+## Watch your own session
+
+Open the local picker and press **Y** to find recent sessions. Enter **W 1** to follow the first one. Pressing Enter at the initial prompt exits without scanning your logs.
+
+```sh
+npx where-did-my-tokens-go
+```
+
+To skip the picker and watch the most recently modified Codex session, run the command below. Use `--provider claude` for Claude Code.
+
+```sh
+npx where-did-my-tokens-go watch --latest --provider codex
+```
+
+In the monitor, press **D** for details, **I** to dismiss an alert or **Q** to quit. Possible loops, repeated failures and results that keep returning after context compaction can trigger alerts. Short replies, overlapping calls and increasing progress counters stay informational. The monitor never stops or modifies your agent.
 
 | In the picker | What happens |
 | --- | --- |
@@ -44,7 +43,15 @@ For the interactive picker, omit `watch --demo`. Press **Y** to find local sessi
 | `F project`, `F` | Filter by project name or clear the filter. |
 | `S`, `R`, `Q` | Cycle through sort orders, refresh the list or quit. |
 
-In the monitor, press **D** for details, **I** to dismiss an alert or **Q** to quit. A possible loop, repeated failed call or return of the same result across compactions can trigger an alert. Short replies, overlapping calls and increasing progress counters stay informational. Nothing stops or modifies your agent.
+## Inspect the evidence offline
+
+[Compare two synthetic sessions](https://lukiiiz22.github.io/where-did-my-tokens-go/#compare) with identical token counts and the same tool results in a different order. Can you spot the four-step loop?
+
+For your own trace, [download the standalone HTML file](https://github.com/lukiiiz22/where-did-my-tokens-go/releases/latest/download/wdmtg.html), open it in a browser and choose **Open JSONL**. The viewer accepts a single `.jsonl` or `.jsonl.zst` session. It opens in English and can switch to Simplified Chinese offline.
+
+![The offline viewer shows cache reads, input and output tokens alongside a matrix of repeated results.](docs/preview.png)
+
+In **Loop demo**, compare JSONL lines 40 and 52. The two results share 31 distinct long lines. Use the arrow keys to explore the charts, then **Save review note** for an English Markdown summary or **Share image** for a PNG.
 
 ## CLI reference
 
@@ -54,7 +61,6 @@ Use any of these commands with [the npm package](https://www.npmjs.com/package/w
 npx where-did-my-tokens-go list --sort tokens --limit 5
 npx where-did-my-tokens-go list --provider claude --filter project
 npx where-did-my-tokens-go --latest --html reports/latest.html
-npx where-did-my-tokens-go watch --latest --provider codex
 npx where-did-my-tokens-go watch ./session.jsonl --interval 1500 --json
 npx where-did-my-tokens-go ./session.jsonl --json
 npx where-did-my-tokens-go ./session.jsonl.zst --markdown > review.md

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile, mkdir, copyFile, writeFile } from 'node:fs/promises';
 import { demoRows } from '../lib/demo.js';
 import { createProfiler } from '../lib/profile.js';
+import { notifier } from '../lib/watch.js';
 import { similarity } from '../lib/metrics.js';
 
 // Both traces use the same multiset of outputs and identical usage observations.
@@ -29,7 +30,42 @@ function sample(rows, expectedCommon, expectedUnion) {
   const similarities = common.map((row, i) => row.map((_, j) => Number(similarity(matrix, i, j).toFixed(4))));
   return { common, steps: steps.map(({ size }) => ({ size })), similarities, text, loops };
 }
-const data = { shuffled: sample(shuffled, 4, 119), periodic: sample(original, 31, 41) };
+// Replay one synthetic result at a time through the same alert rules as the CLI.
+function replay(rows) {
+  const profiler = createProfiler();
+  const notify = notifier();
+  const totals = [];
+  const alerts = [];
+  for (const row of rows) {
+    profiler.push(JSON.stringify(row));
+    if (row.payload.type !== 'function_call_output') continue;
+    const state = profiler.observe();
+    const notices = notify({ reason: totals.length ? 'append' : 'start', state });
+    totals.push(state.totals.total);
+    for (const notice of notices) {
+      const run = state.scan.findings.find((r) => r.kind === notice.kind && r.firstLine === notice.firstLine);
+      assert.ok(run);
+      alerts.push({
+        result: state.scan.count,
+        start: run.start + 1,
+        period: run.period,
+        firstLine: run.firstLine,
+        matchLine: run.matchLine,
+      });
+    }
+  }
+  assert.deepEqual(alerts, [{ result: 24, start: 13, period: 4, firstLine: 40, matchLine: 52 }]);
+  assert.equal(totals.length, 48);
+  assert.equal(totals[23], 514272);
+  assert.equal(totals.at(-1), 1718616);
+  return { totals, alert: alerts[0] };
+}
+
+const data = {
+  shuffled: sample(shuffled, 4, 119),
+  periodic: sample(original, 31, 41),
+  replay: replay(original),
+};
 assert.equal(data.shuffled.loops.length, 0);
 assert.deepEqual(
   data.periodic.loops.map(({ start, end, period }) => [start, end, period]),
@@ -39,7 +75,12 @@ const read = (name) => readFile(new URL(name, import.meta.url), 'utf8');
 const { version } = JSON.parse(await read('../package.json'));
 const note = await read('example.md');
 assert.doesNotMatch(note, /<\/script/i);
+const styles = await read('replay.css');
+const script = await read('replay.js');
+assert.doesNotMatch(script, /<\/script/i);
 const html = (await read('index.html'))
+  .replace('/* REPLAY_STYLES */', () => styles)
+  .replace('/* REPLAY_SCRIPT */', () => script)
   .replace(/\s*__REPORT__\s*/, () => note)
   .replaceAll('{{VERSION}}', version)
   .replace('__DATA__', () => JSON.stringify(data).replaceAll('<', '\\u003c'));
@@ -47,3 +88,4 @@ const dir = new URL('../dist/pages/', import.meta.url);
 await mkdir(dir, { recursive: true });
 await writeFile(new URL('index.html', dir), html);
 await copyFile(new URL('preview.png', import.meta.url), new URL('preview.png', dir));
+await copyFile(new URL('../docs/watch-demo.gif', import.meta.url), new URL('watch-demo.gif', dir));

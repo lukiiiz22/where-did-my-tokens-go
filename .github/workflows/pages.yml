@@ -4,6 +4,7 @@ on:
     branches: [main]
     paths:
       - 'pages/**'
+      - 'docs/watch-demo.gif'
       - 'src/**'
       - 'package.json'
       - '.github/workflows/pages.yml'
