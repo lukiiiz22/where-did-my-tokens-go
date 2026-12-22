@@ -1,3 +1,4 @@
+import { describeDiagnostic } from './diagnostics.js';
 import type { Profile, Finding } from './types.js';
 import { sumUsage } from './metrics.js';
 
@@ -87,6 +88,11 @@ export function reviewNote(profile: Profile) {
     resets
   )
     rows.push('- Some comparisons, inputs or findings were omitted. Check the local viewer for limits.');
+  if (profile.diagnostics.length) {
+    rows.push('', '### Diagnostics', '');
+    for (const diagnostic of profile.diagnostics.slice(0, 8))
+      rows.push('- ' + describeDiagnostic(diagnostic));
+  }
   rows.push('', '### Evidence', '');
   for (const run of scan.findings.slice(0, 5)) {
     rows.push('- ' + describeFinding(run) + '. ' + describePair(run));

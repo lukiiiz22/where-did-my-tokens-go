@@ -1,6 +1,6 @@
 # How wdmtg counts
 
-The same JavaScript parser and overlap detector run in the CLI and the offline viewer. Demos generate synthetic Codex-shaped events through that parser. No network requests or inference calls are needed.
+The same compiled TypeScript parser and overlap detector run in the CLI and the offline viewer. Demos generate synthetic Codex-shaped events through that parser. No network requests or inference calls are needed.
 
 ## Usage observations
 
@@ -12,7 +12,7 @@ The same JavaScript parser and overlap detector run in the CLI and the offline v
 - When only the last usage is present, adjacent identical values are collapsed. Two genuine requests with identical counters could be conflated. A delta may span multiple requests.
 - Input is split into reported cache reads, cache writes if present, and the remaining fresh input. The parser assumes both cache fields are included in input. Invalid or negative observations are skipped. Reasoning is already included in output. No separate reasoning or total field is added.
 
-**Mixed sources** · In v0.2.0 the reader builds the two timelines independently. When both have measurable usage, `sources` holds the two subtotals and the name of the selected timeline. Only the selected observations contribute to the chart and total. The default is per-response data. The snapshot timeline wins only when all these conditions hold.
+**Mixed sources** · Since v0.2.0 the reader builds the two timelines independently. When both have measurable usage, `sources` holds the two subtotals and the name of the selected timeline. Only the selected observations contribute to the chart and total. The default is per-response data. The snapshot timeline wins only when all these conditions hold.
 
 1. It contains at least one cumulative delta, with no reset, omitted initial baseline or standalone last-only reading.
 2. It equals or exceeds the response subtotal in every category and has a larger total.
@@ -56,9 +56,35 @@ For example, consider results with 10 and 8 distinct long lines, 7 of them share
 - Selecting a usage observation highlights the nearest result by row distance and its earlier match with the most shared lines, preferring the latest tie. Observations before a truncated matrix have no linked cell.
 - Orange spans cover usage observations between the first and last matched result rows, inclusive. Calls can be concurrent. Nearby usage cannot establish attribution, wasted tokens or charges.
 
+## Discovery and live monitoring
+
+- The interactive launcher asks before discovery. Selecting a discovery command such as `list`, `--latest` or `watch` without a file requests discovery directly. A file path, standard input or a synthetic demo bypasses discovery.
+- Discovery inspects metadata for up to 50,000 entries and descends at most 12 levels. It skips hidden entries, `node_modules` and symlink entries. It considers `.jsonl` and `.ndjson` with optional `.zst` suffixes. Watch excludes archives. Recency uses file modification time. A recent window includes the newest 24 candidates, or the requested limit if higher (up to 50). Sorting and filtering operate inside this window.
+- Previews process up to 32 MiB of decoded data per candidate. Larger files have no preview totals. Use the file path for a full report. The picker caches summaries in memory and refreshes files whose metadata changed. The terminal can show a sanitized final directory component from the log and the file modification time. JSON listings omit both and the path.
+- Watch reads new bytes in chunks, holding incomplete UTF-8 and unfinished rows until a newline arrives. It checks the file identity, size and small samples at the beginning and previous end. It resets after detected replacement or truncation. After a temporarily missing file reappears it tries the same path. An in-place rewrite that preserves the checked bytes can go undetected. Reopen a rewritten log for an authoritative scan.
+- Each `watch --json` line is a snapshot with `reason` (`start`, `append` or `reset`), aggregate `state` and new `alerts`, or a single `{"type":"waiting"}` message when a previously opened path disappears. Snapshots are cumulative. Do not add their totals together. The display matrix is calculated only for full reports.
+- Opening a log alerts only on a qualifying run at its current end. A continuing run is identified by kind and first row. Repeated failures take precedence over an overlapping loop. An alert asks you to review the evidence. It cannot tell whether the agent is stuck.
+
+## Diagnostic rules
+
+All checks run locally on the same accepted records used by the CLI and offline viewer. No model, API key or network connection is required. The table describes the initial thresholds.
+
+| Signal | Evidence | Suggested check |
+| --- | --- | --- |
+| Repeated failure | At least three consecutive sequential calls with the same name and arguments, each with an explicit failure. Supported signals include Claude `is_error`, a nonzero shell `metadata.exit_code` or a nonzero exit code in a recognized shell output header. | Inspect the first error before trying again. |
+| Unchanged read | At least three sequential `Read` calls with matching arguments and identical returned text in one segment. | Reuse an earlier range when the source has not changed. |
+| Repeated after compaction | The same call and identical result of at least 120 UTF-16 units appear in at least three distinct stretches separated by context compaction. | Check which details the summary retained. |
+| Large tool result | An accepted result contains at least 32,768 UTF-16 units. This length is independent of tokenization. | Limit the file range or filter the output. |
+| Input growth | Five strictly increasing input observations with a positive starting value, at least 8,192 extra tokens and a final value at least 1.5 times the first. | Inspect recent additions to context. |
+| Cache read drop | Two consecutive groups of three observations each include at least 4,096 input tokens. The earlier cache share is at least 60% and the later share drops by at least 35 percentage points. Shares use aggregate reads divided by aggregate input, rounded to whole percentages. | Look for changes in the shared prefix. |
+
+Call matching requires recorded arguments. It compares the serialized form locally, so even a change in key order can break a match. At most 128 pending call keys are kept. Arguments longer than 8,192 UTF-16 units are skipped for this check. Read and compaction checks keep up to 16 recent keys, compare results up to 65,536 UTF-16 units and look back at most 16 accepted results per match. Recognized edits or writes clear that history. Shell commands are never executed or interpreted as file reads.
+
+The usage checks use the selected timeline after message deduplication, skip mixed sources and break at cumulative deltas, prompts, compactions and counter resets. Overlapping windows of the same kind keep the latest qualifying measurements. The JSON `diagnostics` array contains up to 64 tool signals and 32 usage signals. Text and Markdown reports show up to eight. All include source line numbers. Some results may predate the displayed matrix.
+
 ## Files, limits and exports
 
-- The CLI and offline viewer detect Zstandard by its frame signature, including on stdin. They bundle [fzstd 0.1.1](https://github.com/101arrowz/fzstd) with [its MIT license and local changes](../src/vendor/fzstd.js). The reader accepts windows up to 128 MiB. It cannot use external dictionaries and does not verify frame checksums. For files that require a different decoder, pipe the decoded JSONL into `node bin/wdmtg.js -`.
+- Single-file reports and the offline viewer detect Zstandard by its frame signature, including on stdin. They bundle [fzstd 0.1.1](https://github.com/101arrowz/fzstd) with [its MIT license and local changes](../src/vendor/fzstd.js). The reader accepts windows up to 128 MiB. It cannot use external dictionaries and does not verify frame checksums. For files that require a different decoder, pipe the decoded JSONL into `node bin/wdmtg.js -`.
 - Browser imports run in a local worker, with a 60-second timeout and a 128 MiB cap on each of the file and decoded data. A failed import leaves the previous view visible with an error. The CLI streams UTF-8. Both readers limit one JSONL row to 16 Mi UTF-16 units and each usage timeline to 20,000 accepted observations. IDs and markers require additional memory. The reader never joins split sessions or subagent files automatically.
 - JSON schema version 2 adds `sources` and `scan`. The latter includes accepted result count, full-session findings, a `limited` count of history evictions due to text size and a `truncated` flag for candidate limits. Finding indices are zero-based across the session. `matrix.loops` contains only possible loops wholly inside the window, with indices relative to `matrix.offset`. Add one to a global result index to obtain its on-screen number.
 - The browser does not save input files. Successful imports replace the current local analysis. Exports contain fixed labels, numeric measurements and row positions. Even a summary may reveal activity patterns. Review it before sharing.

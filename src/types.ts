@@ -44,6 +44,7 @@ export type Matrix = {
 };
 export type Profile = {
   version: 2;
+  diagnostics: Diagnostic[];
   demo?: 'steady' | 'loop';
   scan: Scan;
   sources: Sources | null;
@@ -53,4 +54,26 @@ export type Profile = {
   marks: Mark[];
   totals: Totals;
   matrix: Matrix;
+};
+
+// Values are counts, lengths or rounded percentages, never raw arguments.
+export type Diagnostic = {
+  firstLine: number;
+  lastLine: number;
+} & (
+  | { kind: 'retry' | 'reread' | 'compaction'; count: number }
+  | { kind: 'large'; chars: number }
+  | { kind: 'growth' | 'cache'; before: number; after: number }
+);
+export type Observation = {
+  provider: Provider | undefined;
+  line: number;
+  scan: Scan;
+  totals: Totals;
+  observed: number;
+  lastResult: number;
+  lastBoundary: number;
+  sources: Sources | null;
+  quality: Quality;
+  diagnostics: Diagnostic[];
 };

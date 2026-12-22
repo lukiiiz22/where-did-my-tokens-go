@@ -446,6 +446,49 @@ export function startViewer(initial, locales) {
       $('pairButtons').append(btn);
     }
   }
+  function renderDiagnostics() {
+    const panel = $('diagnostics');
+    const checks = $('checks');
+    panel.hidden = !p.diagnostics.length;
+    checks.replaceChildren();
+    if (panel.hidden) return;
+    panel.querySelector('summary').textContent =
+      t('diagnostics') + ' · ' + p.diagnostics.length + '   /   ' + t('diag_' + p.diagnostics[0].kind);
+    for (const d of p.diagnostics) {
+      const { kind, firstLine, lastLine } = d;
+      const row = document.createElement('div');
+      const text = document.createElement('div');
+      const detail = Object.fromEntries(
+        Object.entries(d)
+          .filter(([, value]) => typeof value === 'number')
+          .map(([key, value]) => [key, fmt(value)]),
+      );
+      text.append(node('strong', t('diag_' + kind)), node('p', t('diag_' + kind + '_detail', detail)));
+      const location = 'L' + firstLine + (lastLine === firstLine ? '' : '–' + lastLine);
+      const usage = kind === 'cache' || kind === 'growth';
+      const rows = usage ? p.events : p.matrix.steps;
+      const end = rows.findLastIndex((entry) => entry.line === lastLine);
+      const start = rows.findIndex((entry) => entry.line === firstLine);
+      row.append(text);
+      if (end === -1) {
+        const code = node('code', location);
+        code.title = t('earlierFinding');
+        row.append(code);
+      } else {
+        const jump = node('button', location + ' ↑');
+        jump.setAttribute('aria-label', t('inspectDiagnostic', { location }));
+        jump.onclick = () => {
+          if (usage) chooseEvent(end);
+          else chooseStep(end, start >= 0 && start !== end ? start : undefined);
+          const chart = $(usage ? 'graph' : 'grid');
+          chart.focus({ preventScroll: true });
+          chart.scrollIntoView({ block: 'center' });
+        };
+        row.append(jump);
+      }
+      checks.append(row);
+    }
+  }
   function notes() {
     const qualityLabels = {
       malformed: t('malformed'),
@@ -520,6 +563,7 @@ export function startViewer(initial, locales) {
     $('emptyGrid').hidden = m.lines > 0 && m.steps.length > 1;
     set('emptyGrid', t('emptyGrid'));
     renderEvidence();
+    renderDiagnostics();
     notes();
     finding();
     inspect();
@@ -527,6 +571,7 @@ export function startViewer(initial, locales) {
 
   function activate(profile) {
     p = profile;
+    $('diagnostics').open = profile.diagnostics.length > 0 && profile.diagnostics.length <= 3;
     activeLoop = 0;
     index = peak();
     step = stepForEvent();

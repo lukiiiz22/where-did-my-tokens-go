@@ -113,5 +113,19 @@
   "noRate": "No comparable long lines",
   "inspectRow": "Compare the results on JSONL line {first}.",
   "pairTools": "{from} → {to}.",
-  "pairCounts": "{from} → {to} · {shared} shared long lines, {onlyFirst} only in the first result and {onlySecond} only in the second."
+  "pairCounts": "{from} → {to} · {shared} shared long lines, {onlyFirst} only in the first result and {onlySecond} only in the second.",
+  "diagnostics": "Diagnostics",
+  "inspectDiagnostic": "Inspect the last observation in {location}",
+  "diag_retry": "Repeated failure",
+  "diag_retry_detail": "The same call failed {count} times in a row. Check the error before retrying.",
+  "diag_reread": "Unchanged read",
+  "diag_reread_detail": "The same read returned identical text {count} times. Check whether a smaller range would work.",
+  "diag_compaction": "Repeated after compaction",
+  "diag_compaction_detail": "The same result returned across {count} compactions. Check what state survived.",
+  "diag_large": "Large tool result",
+  "diag_large_detail": "The result spans {chars} UTF-16 units. Consider filtering the output.",
+  "diag_growth": "Input growth",
+  "diag_growth_detail": "Input rose from {before} to {after} tokens over five observations. Check recent additions to the context.",
+  "diag_cache": "Cache read drop",
+  "diag_cache_detail": "Cache reads fell from {before}% to {after}% of input across two groups of three observations. Check for changes to the shared prefix."
 }

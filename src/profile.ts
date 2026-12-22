@@ -1,3 +1,5 @@
+import { createDiagnostics, usageDiagnostics, callKey } from './diagnostics.js';
+import type { Observation } from './types.js';
 import type { Usage, Result, Counters, Mark, Profile, Quality, Provider, Tool } from './types.js';
 
 import { limits, compareResults, sumUsage } from './metrics.js';
@@ -42,31 +44,50 @@ function counters(u: unknown, claude = false): Counters | null {
   return { fresh, read, write, out };
 }
 
-function extractText(body: unknown) {
+function extractText(body: unknown, shell: boolean) {
   if (typeof body === 'string' && body.trimStart().startsWith('{')) {
     try {
       const value: unknown = JSON.parse(body);
-      if (object(value) && value.metadata && typeof value.output === 'string') return value.output;
+      if (shell && object(value) && object(value.metadata) && typeof value.output === 'string') {
+        const exit = value.metadata.exit_code;
+        return {
+          text: value.output,
+          failed: typeof exit === 'number' && Number.isInteger(exit) && exit !== 0,
+        };
+      }
+      if (object(value) && value.metadata && typeof value.output === 'string')
+        return { text: value.output, failed: false };
     } catch {
       /* Shell output may begin with a literal brace. */
     }
   }
   if (Array.isArray(body)) {
-    return body
-      .map((v: unknown) =>
-        typeof v === 'string' ? v : object(v) && typeof v.text === 'string' ? v.text : '',
-      )
-      .join('\n');
+    return {
+      failed: false,
+      text: body
+        .map((v: unknown) =>
+          typeof v === 'string' ? v : object(v) && typeof v.text === 'string' ? v.text : '',
+        )
+        .join('\n'),
+    };
   }
-  return typeof body === 'string' ? body : '';
+  const text = typeof body === 'string' ? body : '';
+  const status =
+    shell &&
+    /^(?:Chunk ID: [^\n]+\n)?Wall time: [^\n]+\nProcess exited with code (-?\d+)(?:\r?\n|$)/.exec(
+      text.slice(0, 512),
+    );
+  return { text, failed: !!status && Number(status[1]) !== 0 };
 }
 
-export function createProfiler() {
+export function createProfiler(onProject?: (cwd: string) => void, onProvider?: (name: Provider) => void) {
   const responses: Usage[] = [],
     snapshots: Usage[] = [];
   const scanner = createScanner();
+  const checks = createDiagnostics();
   const results: Result[] = [];
   const marks: Mark[] = [];
+  const pendingKeys = new Map<string, string>();
   const responseIds = new Map<string, Usage>(),
     tools = new Map<string, { tool: Tool; issuedAfter: number }>(),
     completed = new Set<string>();
@@ -95,12 +116,14 @@ export function createProfiler() {
     if ((provider && name !== provider) || (session && usableId(id) && session !== id)) {
       throw Error('Mixed sessions detected. Open one transcript at a time.');
     }
+    if (!provider) onProvider?.(name);
     provider = name;
     if (usableId(id)) session = id;
   }
 
   function boundary(kind: Mark['kind']) {
     marks.push({ kind, line });
+    checks.boundary(kind);
     segment++;
   }
 
@@ -172,31 +195,47 @@ export function createProfiler() {
     record(delta, 'delta');
   }
 
-  function toolStart(id: unknown, name: unknown) {
-    if (usableId(id) && !tools.has(id) && !completed.has(id))
+  function toolStart(id: unknown, name: unknown, input: unknown) {
+    if (usableId(id) && !tools.has(id) && !completed.has(id)) {
+      const key = callKey(name, input);
+      if (key) {
+        pendingKeys.set(id, key);
+        if (pendingKeys.size > 128) pendingKeys.delete(pendingKeys.keys().next().value!);
+      }
       tools.set(id, {
         tool: typeof name === 'string' ? (toolTypes.get(name) ?? 'Tool') : 'Tool',
         issuedAfter: resultCount,
       });
+    }
   }
 
-  function toolEnd(id: unknown, body: unknown) {
+  function toolEnd(id: unknown, body: unknown, isError = false) {
     if (usableId(id) && completed.has(id)) {
       quality.duplicateResults++;
       return;
     }
-    const text = extractText(body);
+    const call = usableId(id) ? tools.get(id) : undefined;
+    const key = usableId(id) ? pendingKeys.get(id) : undefined;
+    if (usableId(id)) pendingKeys.delete(id);
+    const { text, failed } = extractText(body, call?.tool === 'Shell');
     if (!text.trim() || text.length > limits.retainedChars) {
       quality.skippedResults++;
+      checks.boundary();
       segment++;
       return;
     }
     if (usableId(id)) completed.add(id);
     resultCount++;
     retained += text.length;
-    const call = usableId(id) ? tools.get(id) : undefined;
-    const result: Result = { text, line, tool: call?.tool ?? 'Tool', segment };
-    scanner.push({ ...result, issuedAfter: call?.issuedAfter });
+    const result: Result = {
+      text,
+      line,
+      tool: call?.tool ?? 'Tool',
+      segment,
+      issuedAfter: call?.issuedAfter,
+    };
+    scanner.push(result);
+    checks.push(result, resultCount - 1, key, failed || isError);
     results.push(result);
     if (usableId(id)) tools.delete(id);
     while (results.length > limits.results || retained > limits.retainedChars) {
@@ -207,11 +246,19 @@ export function createProfiler() {
   function ingest(row: unknown) {
     if (!object(row)) {
       quality.malformed++;
+      checks.boundary();
       segment++;
       return;
     }
     const p = object(row.payload) ? row.payload : undefined;
     if (row.type === 'session_meta') identify('Codex', p?.id);
+    if (onProject) {
+      const cwd = row.type === 'session_meta' || row.type === 'turn_context' ? p?.cwd : row.cwd;
+      if (typeof cwd === 'string' && cwd) {
+        onProject(cwd);
+        onProject = undefined;
+      }
+    }
     if (row.type === 'compacted') {
       identify('Codex');
       boundary('compact');
@@ -233,7 +280,8 @@ export function createProfiler() {
     }
     if (row.type === 'response_item' && p) {
       identify('Codex');
-      if (p.type === 'function_call' || p.type === 'custom_tool_call') toolStart(p.call_id, p.name);
+      if (p.type === 'function_call' || p.type === 'custom_tool_call')
+        toolStart(p.call_id, p.name, p.arguments ?? p.input);
       if (p.type === 'function_call_output' || p.type === 'custom_tool_call_output')
         toolEnd(p.call_id, p.output);
     }
@@ -252,8 +300,8 @@ export function createProfiler() {
       const blocks: Fields[] = Array.isArray(content) ? content.filter(object) : [];
       if (row.type === 'user' && !blocks.some((v) => v?.type === 'tool_result')) boundary('prompt');
       for (const block of blocks) {
-        if (block?.type === 'tool_use') toolStart(block.id, block.name);
-        if (block?.type === 'tool_result') toolEnd(block.tool_use_id, block.content);
+        if (block?.type === 'tool_use') toolStart(block.id, block.name, block.input);
+        if (block?.type === 'tool_result') toolEnd(block.tool_use_id, block.content, block.is_error === true);
       }
     }
   }
@@ -267,44 +315,82 @@ export function createProfiler() {
       row = JSON.parse(text.trim());
     } catch {
       quality.malformed++;
+      checks.boundary();
       segment++;
       return;
     }
     ingest(row);
   }
 
+  function state() {
+    const snapshotQuality = { ...quality };
+    const { events, sources } = selectUsage(responses, snapshots, snapshotQuality, hasStandaloneSnapshots);
+    const diagnostics = checks.entries();
+    if (!sources) diagnostics.push(...usageDiagnostics(events, marks));
+    diagnostics.sort((a, b) => b.lastLine - a.lastLine);
+    return {
+      quality: snapshotQuality,
+      events,
+      sources,
+      diagnostics,
+      totals: sumUsage(events),
+      scan: scanner.finish(),
+    };
+  }
+
+  // Do not build the quadratic display matrix on every poll.
+  function observe(): Observation {
+    const { events, ...data } = state();
+    return {
+      ...data,
+      provider,
+      line,
+      observed: events.length,
+      lastResult: results.at(-1)?.line ?? 0,
+      lastBoundary: marks.at(-1)?.line ?? 0,
+    };
+  }
+
   function finish(): Profile {
-    const { events, sources } = selectUsage(responses, snapshots, quality, hasStandaloneSnapshots);
+    const data = state();
+    const { events, scan } = data;
     if (!provider || (!events.length && !results.length))
       throw Error('No supported token usage or text tool results in this file.');
     const matrix = compareResults(results);
-    const scan = scanner.finish();
     const offset = resultCount - results.length;
     const loops = scan.findings
       .filter((run) => run.kind === 'cycle' && run.start >= offset)
       .map(({ start, end, period, score }) => ({ start: start - offset, end: end - offset, period, score }));
     return {
       version: 2,
-      scan,
-      sources,
+      ...data,
       provider,
-      quality,
-      events,
       marks,
-      totals: sumUsage(events),
       matrix: { ...matrix, offset, loops },
     };
   }
-  return { push, finish };
+  return { push, finish, observe };
 }
 
 // Detect Zstandard by its frame signature so stdin and files behave alike.
 // Handle the first four bytes independently of input chunk boundaries.
-export async function readProfile(
-  chunks: Iterable<Uint8Array> | AsyncIterable<Uint8Array>,
-  { maxBytes = Infinity } = {},
-) {
-  const profiler = createProfiler();
+type Stream = Iterable<Uint8Array> | AsyncIterable<Uint8Array>;
+type ReadOptions = {
+  maxBytes?: number;
+  onProject?: (cwd: string) => void;
+  onProvider?: (name: Provider) => void;
+};
+
+export async function readProfile(chunks: Stream, options?: ReadOptions) {
+  return (await parseStream(chunks, options)).finish();
+}
+
+export async function readObservation(chunks: Stream, options?: ReadOptions) {
+  return (await parseStream(chunks, options)).observe();
+}
+
+async function parseStream(chunks: Stream, { maxBytes = Infinity, onProject, onProvider }: ReadOptions = {}) {
+  const profiler = createProfiler(onProject, onProvider);
   const decoder = new TextDecoder('utf-8', { fatal: true });
   let rest = '',
     size = 0;
@@ -345,5 +431,5 @@ export async function readProfile(
   if (unpack) feed(new Uint8Array(), true);
   rest += decoder.decode();
   if (rest) profiler.push(rest);
-  return profiler.finish();
+  return profiler;
 }

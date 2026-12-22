@@ -113,5 +113,19 @@
   "noRate": "没有可比较的长行",
   "inspectRow": "请对比日志第 {first} 行的多个结果。",
   "pairTools": "{from} → {to}。",
-  "pairCounts": "{from} → {to} · {shared} 条长行相同，前者独有 {onlyFirst} 条，后者独有 {onlySecond} 条。"
+  "pairCounts": "{from} → {to} · {shared} 条长行相同，前者独有 {onlyFirst} 条，后者独有 {onlySecond} 条。",
+  "diagnostics": "诊断",
+  "inspectDiagnostic": "查看 {location} 的最后一条记录",
+  "diag_retry": "连续失败",
+  "diag_retry_detail": "同一调用连续失败 {count} 次。重试前先看错误信息。",
+  "diag_reread": "重复读取",
+  "diag_reread_detail": "同一读取操作返回了 {count} 次相同内容。检查能否缩小读取范围。",
+  "diag_compaction": "压缩后再次出现",
+  "diag_compaction_detail": "经过 {count} 次上下文压缩后，相同结果再次出现。检查压缩后保留了哪些信息。",
+  "diag_large": "工具返回内容过长",
+  "diag_large_detail": "返回内容长达 {chars} 个 UTF-16 代码单元。可以先筛选输出。",
+  "diag_growth": "输入持续增加",
+  "diag_growth_detail": "连续五条记录的输入量从 {before} 增至 {after} 个 token。检查最近加入的上下文。",
+  "diag_cache": "缓存读取比例下降",
+  "diag_cache_detail": "相邻两组记录各含三次观测，缓存读取占输入的比例从 {before}% 降至 {after}%。检查共用的上下文前缀是否有变化。"
 }

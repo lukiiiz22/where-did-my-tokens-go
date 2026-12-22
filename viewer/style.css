@@ -602,3 +602,27 @@ footer {
     min-width: 108px;
   }
 }
+
+#diagnostics summary {
+  color: var(--mint);
+}
+#checks > div {
+  display: flex;
+  gap: 10px;
+  justify-content: space-between;
+  align-items: center;
+  border-top: 1px solid var(--line);
+  padding: 12px 0;
+  flex-wrap: wrap;
+}
+#checks > div > div {
+  flex: 1 1 360px;
+}
+#checks p {
+  color: var(--dim);
+  margin: 2px 0 0;
+}
+#checks button,
+#checks code {
+  font: 13px var(--mono);
+}

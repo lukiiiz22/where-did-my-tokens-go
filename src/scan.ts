@@ -66,14 +66,18 @@ export function createScanner() {
     chars = 0,
     truncated = false,
     limited = 0;
+  function qualify(run: Finding): Finding | undefined {
+    const span = run.end - run.start + 1;
+    if (span < Math.max(3 * run.period, run.kind === 'cycle' ? 6 : 3)) return;
+    return { ...run, score: run.score / (span - run.period) };
+  }
   function close(period: number) {
     const run = active[period];
     if (!run) return;
     active[period] = null;
-    const span = run.end - run.start + 1;
-    if (span < Math.max(3 * period, run.kind === 'cycle' ? 6 : 3)) return;
-    run.score /= span - period;
-    candidates.push(run);
+    const match = qualify(run);
+    if (!match) return;
+    candidates.push(match);
     if (candidates.length > maxFindings * 8) {
       candidates.sort(byLength);
       candidates.length = maxFindings * 4;
@@ -132,17 +136,23 @@ export function createScanner() {
     if (recent.length > maxLag) chars -= recent.shift()!.size;
   }
   function finish(): Scan {
-    for (let k = 1; k <= maxLag; k++) close(k);
+    // Observing a growing file must never close or rescore a live run.
+    const all = candidates.slice();
+    for (const run of active) {
+      const match = run && qualify(run);
+      if (match) all.push(match);
+    }
+    let clipped = truncated;
     const findings: Finding[] = [];
-    for (const run of candidates.sort(byLength)) {
+    for (const run of all.sort(byLength)) {
       if (findings.some((earlier) => run.start <= earlier.end && run.end >= earlier.start)) continue;
       if (findings.length === maxFindings) {
-        truncated = true;
+        clipped = true;
         break;
       }
       findings.push(run);
     }
-    return { count, findings, truncated, limited };
+    return { count, findings, truncated: clipped, limited };
   }
   return { push, finish };
 }
