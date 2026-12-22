@@ -4,6 +4,12 @@
 
 [**Try the interactive demo**](https://lukiiiz22.github.io/where-did-my-tokens-go/) · [**Download the offline viewer**](https://github.com/lukiiiz22/where-did-my-tokens-go/releases/latest/download/wdmtg.html) · [How the numbers work](docs/method.md)
 
+Run the local picker with Node.js 20 or newer. Press **D** to try the live demo without reading any sessions.
+
+```sh
+npx where-did-my-tokens-go
+```
+
 ![The synthetic loop demo. Bright diagonals begin at tool result 13 and recur every four results.](docs/preview.png)
 
 ## Try it in a minute
@@ -20,10 +26,10 @@ The viewer always opens in English. Use the language menu to switch to Simplifie
 
 ## Watch a session
 
-Use Node.js 20 or newer. Try a ten-second replay with **no access to your logs**.
+Try a ten-second replay with **no access to your logs**.
 
 ```sh
-npx https://github.com/lukiiiz22/where-did-my-tokens-go/releases/download/v0.3.0/where-did-my-tokens-go-0.3.0.tgz watch --demo
+npx where-did-my-tokens-go watch --demo
 ```
 
 The first loop alert arrives at result **#24**. By then, results #13–24 form three passes through a four-step sequence. The replay keeps running until #48 without sending the same alert again.
@@ -42,18 +48,20 @@ In the monitor, press **D** for details, **I** to dismiss an alert or **Q** to q
 
 ## CLI reference
 
-These examples use the installed executable `wdmtg`. You can also append the same arguments to the `npx` command above. Run `npm link` from a built checkout to make the executable available on your PATH.
+Use any of these commands with [the npm package](https://www.npmjs.com/package/where-did-my-tokens-go). For a shorter command, install with `npm install -g where-did-my-tokens-go` and replace `npx where-did-my-tokens-go` with `wdmtg`.
 
 ```sh
-wdmtg list --sort tokens --limit 5
-wdmtg list --provider claude --filter project
-wdmtg --latest --html reports/latest.html
-wdmtg watch --latest --provider codex
-wdmtg watch ./session.jsonl --interval 1500 --json
-wdmtg ./session.jsonl --json
-wdmtg ./session.jsonl.zst --markdown > review.md
-wdmtg - --json < ./session.jsonl
+npx where-did-my-tokens-go list --sort tokens --limit 5
+npx where-did-my-tokens-go list --provider claude --filter project
+npx where-did-my-tokens-go --latest --html reports/latest.html
+npx where-did-my-tokens-go watch --latest --provider codex
+npx where-did-my-tokens-go watch ./session.jsonl --interval 1500 --json
+npx where-did-my-tokens-go ./session.jsonl --json
+npx where-did-my-tokens-go ./session.jsonl.zst --markdown > review.md
+npx where-did-my-tokens-go - --json < ./session.jsonl
 ```
+
+To run the exact v0.3.0 build from GitHub, use the [release archive](https://github.com/lukiiiz22/where-did-my-tokens-go/releases/download/v0.3.0/where-did-my-tokens-go-0.3.0.tgz) as the package argument to `npx`.
 
 **Discovery** reads recent files under `$CODEX_HOME/sessions` and `$CLAUDE_CONFIG_DIR/projects`, defaulting to `~/.codex/sessions` and `~/.claude/projects`. Use `--root DIR` to restrict discovery to a directory of your choice. Sorting and filtering apply to a recent window. See [discovery limits](docs/method.md#discovery-and-live-monitoring).
 
