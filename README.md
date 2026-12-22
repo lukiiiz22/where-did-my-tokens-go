@@ -73,7 +73,7 @@ npx where-did-my-tokens-go ./session.jsonl.zst --markdown > review.md
 npx where-did-my-tokens-go - --json < ./session.jsonl
 ```
 
-To run the exact v0.3.0 build from GitHub, use the [release archive](https://github.com/lukiiiz22/where-did-my-tokens-go/releases/download/v0.3.0/where-did-my-tokens-go-0.3.0.tgz) as the package argument to `npx`.
+To run the exact v0.3.1 build from GitHub, use the [release archive](https://github.com/lukiiiz22/where-did-my-tokens-go/releases/download/v0.3.1/where-did-my-tokens-go-0.3.1.tgz) as the package argument to `npx`.
 
 **Discovery** reads recent files under `$CODEX_HOME/sessions` and `$CLAUDE_CONFIG_DIR/projects`, defaulting to `~/.codex/sessions` and `~/.claude/projects`. Use `--root DIR` to restrict discovery to a directory of your choice. Sorting and filtering apply to a recent window. See [discovery limits](docs/method.md#discovery-and-live-monitoring).
 
