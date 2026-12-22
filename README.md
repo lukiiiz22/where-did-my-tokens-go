@@ -15,7 +15,7 @@ npx where-did-my-tokens-go watch --demo
   <img src="docs/watch-demo.gif" alt="The wdmtg terminal replay flags a possible four-step loop at tool result 24 and points to JSONL lines 40 and 52.">
 </picture>
 
-**The pattern starts at #13. The first alert arrives at #24.** By then the agent has completed three passes through a four-step sequence. The same run continues to #48 without another alert. The recording pauses briefly at the first alert and the end.
+**The pattern starts at #13. The first alert arrives at #24.** By then the agent has completed three passes through a four-step sequence. The same run continues to #48 without another alert. This v0.3.0 recording pauses briefly at the first alert and the end.
 
 Running from a clone of this repository? Use `npx where-did-my-tokens-go@latest watch --demo` to load the published package. Without a version, `npx` may look for the executable in the checkout.
 
@@ -33,7 +33,13 @@ To skip the picker and watch the most recently modified Codex session, run the c
 npx where-did-my-tokens-go watch --latest --provider codex
 ```
 
-In the monitor, press **D** for details, **I** to dismiss an alert or **Q** to quit. Possible loops, repeated failures and results that keep returning after context compaction can trigger alerts. Short replies, overlapping calls and increasing progress counters stay informational. The monitor never stops or modifies your agent.
+**Since watch** separates new fresh input, cache reads, cache writes and output from the session history. The recent rate includes cache reads and covers up to the last 60 seconds. It measures how quickly the log reports tokens. A large cached request can move it sharply.
+
+Press **D** for details, **I** to dismiss an alert or **Q** to quit. Check coverage shows which rules ran, had only partial evidence or were skipped. An unknown command outcome cannot establish a failed retry.
+
+- **Info** covers parallel work, rising progress counters and early input growth at startup or after compaction.
+- **Review** points to short repeats, unchanged reads, large outputs, later input growth and falling cache reads.
+- **Alert** calls attention to a possible loop, repeated failure or repeated work across compactions. The monitor never stops or modifies your agent.
 
 | In the picker | What happens |
 | --- | --- |
@@ -82,6 +88,7 @@ To run the exact v0.3.0 build from GitHub, use the [release archive](https://git
 | Did the tools keep returning the same thing? | Both axes of the matrix follow the same sequence of tool results. Parallel bright diagonals can reveal repeated work. |
 | Which part should I inspect? | Start with the line numbers above the charts. Pick a pair under **Most shared lines** to see how much the two results overlap. |
 | What changed? | **Diagnostics** shows the evidence for repeated errors, unchanged reads, returns after compaction, large outputs, rising input and falling cache reads. Select a line range to inspect the last matching observation when available. |
+| How much could be checked? | Open **Check coverage** to see the available results or windows for each rule. Codex Desktop can return multiple blocks for one call. A completed script can still contain a failed command. |
 | Is every repetition a loop? | Identical short replies, calls issued before earlier results returned, and rising progress counters have separate labels. Check the preceding action before interpreting a retry. |
 | Why are there two token totals? | Some Codex files mix per-response and cumulative usage. The viewer shows both subtotals and selects one timeline. Its coverage can be incomplete. |
 

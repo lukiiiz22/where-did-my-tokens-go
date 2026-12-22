@@ -1,4 +1,5 @@
-import type { Diagnostic, Mark, Result, Usage } from './types.js';
+import type { Outcome } from './tool-output.js';
+import type { Diagnostic, Mark, Result, Usage, Severity, ToolEvidence } from './types.js';
 
 export const descriptions = {
   retry: 'Repeated failure',
@@ -8,6 +9,12 @@ export const descriptions = {
   growth: 'Input growth',
   cache: 'Cache read drop',
 };
+
+export function severity(d: Diagnostic): Severity {
+  if (d.kind === 'retry' || d.kind === 'compaction') return 'alert';
+  if (d.kind === 'growth' && d.phase) return 'info';
+  return 'review';
+}
 
 export function describeDiagnostic(d: Diagnostic): string {
   let detail: string;
@@ -30,7 +37,12 @@ export function describeDiagnostic(d: Diagnostic): string {
         d.before +
         ' to ' +
         d.after +
-        ' tokens over five observations. Inspect recent additions.';
+        ' tokens over five observations. ' +
+        (d.phase === 'recovery'
+          ? 'Context may be rebuilding after compaction.'
+          : d.phase === 'startup'
+            ? 'The session may still be gathering context.'
+            : 'Inspect recent additions.');
       break;
     case 'cache':
       detail =
@@ -42,7 +54,13 @@ export function describeDiagnostic(d: Diagnostic): string {
       break;
   }
   const location = d.firstLine === d.lastLine ? 'L' + d.firstLine : 'L' + d.firstLine + '–' + d.lastLine;
-  return descriptions[d.kind] + ' · ' + location + ' · ' + detail;
+  const label =
+    d.kind === 'growth' && d.phase
+      ? d.phase === 'startup'
+        ? 'Session startup'
+        : 'Context recovery after compaction'
+      : descriptions[d.kind];
+  return severity(d).toUpperCase() + ' · ' + label + ' · ' + location + ' · ' + detail;
 }
 
 type Sample = {
@@ -70,6 +88,16 @@ export function callKey(name: unknown, input: unknown): string | undefined {
 
 export function createDiagnostics() {
   const entries: Diagnostic[] = [];
+  const evidence: ToolEvidence = {
+    desktop: 0,
+    arrays: 0,
+    failures: 0,
+    known: 0,
+    reads: 0,
+    unclassified: 0,
+    comparable: 0,
+    empty: 0,
+  };
   const history = new Map<string, Sample>();
   let epoch = 0;
   let failure: { key: string; first: number; count: number; index: number } | undefined;
@@ -87,9 +115,14 @@ export function createDiagnostics() {
       history.clear();
     }
   }
-  function push(result: Result, index: number, key: string | undefined, failed: boolean) {
+  function push(result: Result, index: number, key: string | undefined, outcome: Outcome, size: number) {
     const { line, text, issuedAfter, tool } = result;
-    if (text.length >= 32768) record({ kind: 'large', firstLine: line, lastLine: line, chars: text.length });
+    if (size >= 32768) record({ kind: 'large', firstLine: line, lastLine: line, chars: size });
+    const failed = outcome === 'failed';
+    if (!text.length) evidence.empty++;
+    if (tool === 'Shell' || tool === 'Exec') evidence.unclassified++;
+    if (failed) evidence.failures++;
+    if (key && issuedAfter != null && (failed || outcome === 'ok')) evidence.known++;
     if (failed && key && issuedAfter != null) {
       if (failure && failure.key === key && issuedAfter > failure.index) {
         failure.count++;
@@ -99,10 +132,21 @@ export function createDiagnostics() {
         record({ kind: 'retry', firstLine: failure.first, lastLine: line, count: failure.count });
     } else failure = undefined;
     if (tool === 'Write' || tool === 'Edit') history.clear();
-    if (failed || !key || issuedAfter == null || text.length > 65536 || tool === 'Write' || tool === 'Edit') {
+    if (
+      failed ||
+      outcome === 'pending' ||
+      !text.length ||
+      !key ||
+      issuedAfter == null ||
+      text.length > 65536 ||
+      tool === 'Write' ||
+      tool === 'Edit'
+    ) {
       if (key) history.delete(key);
       return;
     }
+    if (text.length >= 120) evidence.comparable++;
+    if (tool === 'Read') evidence.reads++;
     const last = history.get(key);
     const match = last && last.text === text && issuedAfter > last.index && index - last.index <= 16;
     const item: Sample = match
@@ -122,7 +166,7 @@ export function createDiagnostics() {
     else if (tool === 'Read' && item.hits >= 3 && item.transitions === 0)
       record({ kind: 'reread', firstLine: item.first, lastLine: line, count: item.hits });
   }
-  return { boundary, push, entries: () => entries.slice() };
+  return { boundary, push, evidence, entries: () => entries.slice() };
 }
 
 const input = (e: Usage) => e.read + e.write + e.fresh;
@@ -132,12 +176,20 @@ function rate(events: Usage[]) {
 }
 
 // Evaluate the selected timeline after deduplication, including Claude message updates.
-export function usageDiagnostics(events: Usage[], marks: Mark[]): Diagnostic[] {
+export function usageDiagnostics(events: Usage[], marks: Mark[]) {
+  let growth = 0,
+    cache = 0,
+    deltas = 0;
+  let phase: 'startup' | 'recovery' | undefined = 'startup';
+  let phaseStart = 0;
   const rows: Diagnostic[] = [];
   let begin = 0,
     mark = 0;
   const emit = (item: Diagnostic) => {
-    const previous = rows.findLast((r) => r.kind === item.kind);
+    const previous = rows.findLast(
+      (r) =>
+        r.kind === item.kind && (r.kind !== 'growth' || item.kind !== 'growth' || r.phase === item.phase),
+    );
     if (previous && previous.lastLine >= item.firstLine) {
       // Report the most recent qualifying window, never a synthetic pair of endpoints.
       Object.assign(previous, item);
@@ -150,13 +202,19 @@ export function usageDiagnostics(events: Usage[], marks: Mark[]): Diagnostic[] {
     const e = events[i];
     while (mark < marks.length && marks[mark].line <= e.line) {
       begin = i;
-      mark++;
+      const kind = marks[mark++].kind;
+      if (kind === 'compact') {
+        phaseStart = i;
+        phase = 'recovery';
+      } else if (kind === 'reset') phase = undefined;
     }
     if (e.kind === 'delta') {
+      deltas++;
       begin = i + 1;
       continue;
     }
     if (i - begin >= 4) {
+      growth++;
       const window = events.slice(i - 4, i + 1);
       const before = input(window[0]),
         after = input(e);
@@ -166,14 +224,22 @@ export function usageDiagnostics(events: Usage[], marks: Mark[]): Diagnostic[] {
         after >= before * 1.5 &&
         window.every((v, k) => !k || input(v) > input(window[k - 1]))
       )
-        emit({ kind: 'growth', firstLine: window[0].line, lastLine: e.line, before, after });
+        emit({
+          kind: 'growth',
+          firstLine: window[0].line,
+          lastLine: e.line,
+          before,
+          after,
+          ...(phase && i - phaseStart < 10 ? { phase } : {}),
+        });
     }
     if (i - begin >= 5) {
       const before = rate(events.slice(i - 5, i - 2)),
         after = rate(events.slice(i - 2, i + 1));
+      if (before !== null && after !== null) cache++;
       if (before !== null && after !== null && before >= 60 && before - after >= 35)
         emit({ kind: 'cache', firstLine: events[i - 5].line, lastLine: e.line, before, after });
     }
   }
-  return rows;
+  return { rows, growth, cache, deltas };
 }

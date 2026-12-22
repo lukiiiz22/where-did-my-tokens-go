@@ -1,3 +1,5 @@
+import { activityTracker, type Activity } from './activity.js';
+import { coverageSummary, describeCheck } from './coverage.js';
 import { createInterface } from 'node:readline/promises';
 import { stdin, stdout } from 'node:process';
 import { type Selection, sessionIndex } from './discovery.js';
@@ -147,8 +149,44 @@ function totals(s: Observation) {
     s.line
   );
 }
-function draw(s: Observation, details: boolean, notice: Notice | undefined, demo: boolean) {
-  const u = s.totals;
+function activityLines(a: Activity, demo: boolean) {
+  const u = a.sinceStart;
+  const label = a.baseline === 'start' ? 'Since watch' : 'Since reset (' + a.baseline + ')';
+  const rate = a.tokensPerSecond === null ? 'Measuring…' : fmt(a.tokensPerSecond) + ' tokens/s';
+  return [
+    label +
+      ' · +' +
+      fmt(u.fresh) +
+      ' fresh · +' +
+      fmt(u.write) +
+      ' cache writes · +' +
+      fmt(u.out) +
+      ' output',
+    '+' +
+      fmt(u.read) +
+      ' cache reads · +' +
+      fmt(u.total) +
+      ' total · +' +
+      fmt(a.delta.total) +
+      ' last update',
+    (demo ? 'Replay · ' : '') +
+      'Last ' +
+      fmt(a.windowMs / 1000) +
+      's · +' +
+      fmt(a.recent.total) +
+      ' total · ' +
+      rate,
+  ];
+}
+
+function draw(
+  s: Observation,
+  a: Activity,
+  details: boolean,
+  notice: Notice | undefined,
+  demo: boolean,
+  waiting: boolean,
+) {
   const out = [
     title(demo ? 'LIVE DEMO' : 'LIVE') +
       '  ·  ' +
@@ -156,24 +194,36 @@ function draw(s: Observation, details: boolean, notice: Notice | undefined, demo
       '   ' +
       color(90, 'Local only'),
     '',
-    totals(s),
-    'Input ' +
-      fmt(u.input) +
-      '   Cache read ' +
-      fmt(u.read) +
-      '   Write ' +
-      fmt(u.write) +
-      '   Output ' +
-      fmt(u.out),
+    ...(s.observed ? activityLines(a, demo) : ['Waiting for usage records…']),
+    color(90, 'Session · ' + totals(s)),
   ];
+  if (waiting) out.push('Waiting for the session file to return…');
   if (s.sources) out.push('Mixed usage · ' + s.sources.selected + ' only · coverage uncertain');
   if (s.quality.malformed || s.quality.skippedResults || s.quality.invalidUsage)
     out.push('Some records were skipped. Check a full report.');
-  out.push('', notice ? color(93, 'CHECK  ' + notice.message) : color(92, 'Watching for repeated activity…'));
-  const items = s.diagnostics.map((d) => describeDiagnostic(d));
-  const findings = s.scan.findings.map((f) => describeFinding(f));
-  const max = details ? 8 : 2;
-  out.push(...[...items, ...findings].filter((v) => v !== notice?.message).slice(0, max));
+  out.push('', notice ? color(93, notice.message) : color(96, 'Watching for repeated activity…'));
+  const items = s.diagnostics
+    .filter((d) => !notice || d.kind !== notice.kind || d.firstLine !== notice.firstLine)
+    .map((d) => ({ level: d.level, text: describeDiagnostic(d) }));
+  const findings = s.scan.findings
+    .filter((f) => !notice || f.kind !== notice.kind || f.firstLine !== notice.firstLine)
+    .map((f) => ({ level: f.level, text: describeFinding(f) }));
+  const order = { alert: 0, review: 1, info: 2 };
+  if (items.length || findings.length) out.push(color(90, 'Session evidence'));
+  out.push(
+    ...[...items, ...findings]
+      .sort((a, b) => order[a.level] - order[b.level])
+      .slice(0, details ? (stdout.rows >= 32 ? 4 : 1) : 2)
+      .map((v) => v.text),
+  );
+  out.push('', coverageSummary(s.coverage));
+  if (details) {
+    const { tools, checks } = s.coverage;
+    out.push(...checks.map((c) => '  ' + describeCheck(c)));
+    out.push(
+      '  Desktop exec ' + fmt(tools.desktop) + ' · explicit failures across all tools ' + fmt(tools.failures),
+    );
+  }
   out.push('', color(90, 'D details    I dismiss alert    Q quit   ·   Repetition can be intentional.'));
   stdout.write('\x1b[H\x1b[J' + out.join('\n') + '\n');
 }
@@ -183,11 +233,15 @@ export async function monitor(path: string | undefined, interval: number, json: 
   const stop = new AbortController();
   const quit = () => stop.abort();
   const notices = notifier();
+  const tracker = activityTracker();
+  let timer: ReturnType<typeof setInterval> | undefined;
+  let waiting = false;
   let details = false,
     latest: Reading | undefined,
     notice: Notice | undefined;
   const redraw = () => {
-    if (screen && latest) draw(latest.state, details, notice, !path);
+    if (screen && latest)
+      draw(latest.state, tracker.snapshot(performance.now()), details, notice, !path, waiting);
   };
   function key(data: Buffer) {
     const command = data.toString().toLowerCase();
@@ -201,6 +255,7 @@ export async function monitor(path: string | undefined, interval: number, json: 
   process.once('SIGTERM', quit);
   try {
     if (screen) {
+      timer = setInterval(redraw, 1000);
       stdin.setRawMode(true);
       stdin.on('data', key);
       stdin.resume();
@@ -208,10 +263,17 @@ export async function monitor(path: string | undefined, interval: number, json: 
     }
     for await (const reading of readings(path, interval, stop.signal)) {
       if (reading === 'waiting') {
+        waiting = true;
+        if (screen) {
+          redraw();
+          continue;
+        }
         console.log(json ? '{"type":"waiting"}' : 'Waiting for the session file to return…');
         continue;
       }
+      waiting = false;
       latest = reading;
+      const activity = tracker.update(reading, performance.now());
       const alerts = notices(reading);
       if (reading.reason === 'reset' || (notice && notice.lastLine <= reading.state.lastBoundary))
         notice = undefined;
@@ -221,7 +283,7 @@ export async function monitor(path: string | undefined, interval: number, json: 
         continue;
       }
       if (json) {
-        console.log(JSON.stringify({ type: 'snapshot', ...reading, alerts }));
+        console.log(JSON.stringify({ type: 'snapshot', ...reading, activity, alerts }));
         continue;
       }
       const s = reading.state;
@@ -235,11 +297,14 @@ export async function monitor(path: string | undefined, interval: number, json: 
           totals(s) +
           (s.sources ? ' · mixed usage, coverage uncertain' : ''),
       );
-      for (const alert of alerts) console.log('CHECK  ' + alert.message);
+      if (s.observed) console.log(activityLines(activity, !path).join('\n'));
+      console.log(coverageSummary(s.coverage));
+      for (const alert of alerts) console.log(alert.message);
     }
   } catch (error) {
     if (!stop.signal.aborted) throw error;
   } finally {
+    clearInterval(timer);
     process.off('SIGINT', quit);
     process.off('SIGTERM', quit);
     if (screen) {
@@ -248,7 +313,9 @@ export async function monitor(path: string | undefined, interval: number, json: 
       stdin.pause();
       stdout.write('\x1b[?25h\x1b[?1049l');
       if (latest) console.log(title(path ? 'Watch ended' : 'Demo complete') + ' · ' + totals(latest.state));
-      if (notice) console.log('CHECK  ' + notice.message);
+      if (latest?.state.observed)
+        console.log(activityLines(tracker.snapshot(performance.now()), !path).join('\n'));
+      if (notice) console.log(notice.message);
     }
   }
 }

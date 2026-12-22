@@ -1,3 +1,4 @@
+import { describeCheck } from './coverage.js';
 import { describeDiagnostic } from './diagnostics.js';
 import type { Profile, Finding } from './types.js';
 import { sumUsage } from './metrics.js';
@@ -11,6 +12,8 @@ export const findingNames = {
 export function describeFinding(run: Finding) {
   const span = '#' + (run.start + 1) + '–#' + (run.end + 1);
   return (
+    run.level.toUpperCase() +
+    ' · ' +
     findingNames[run.kind] +
     ' ' +
     span +
@@ -58,6 +61,7 @@ export function reviewNote(profile: Profile) {
           ' output).'
       : '- No measurable token usage.',
   );
+  if (events.length) rows.push('- Fresh input ' + totals.fresh + ', cache writes ' + totals.write + '.');
   if (sources)
     rows.push(
       '- Mixed usage sources. Showing ' +
@@ -93,6 +97,7 @@ export function reviewNote(profile: Profile) {
     for (const diagnostic of profile.diagnostics.slice(0, 8))
       rows.push('- ' + describeDiagnostic(diagnostic));
   }
+  rows.push('', '### Check coverage', '', ...profile.coverage.checks.map((c) => '- ' + describeCheck(c)));
   rows.push('', '### Evidence', '');
   for (const run of scan.findings.slice(0, 5)) {
     rows.push('- ' + describeFinding(run) + '. ' + describePair(run));

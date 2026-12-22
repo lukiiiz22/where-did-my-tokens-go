@@ -99,14 +99,19 @@ function label(cwd: string) {
 }
 
 function statusOf(profile: Observation) {
-  const high = profile.diagnostics.find((d) => d.kind === 'retry' || d.kind === 'compaction');
+  const high = profile.diagnostics.find((d) => d.level === 'alert');
   if (high) return descriptions[high.kind];
+  if (profile.scan.findings.some((f) => f.level === 'alert')) return 'Possible loop';
+  const review = profile.diagnostics.find((d) => d.level === 'review');
+  if (review) return descriptions[review.kind];
   const finding = profile.scan.findings[0];
   if (finding)
     return { cycle: 'Possible loop', short: 'Short repeat', batch: 'Overlap', progress: 'Progress' }[
       finding.kind
     ];
-  if (profile.diagnostics.length) return descriptions[profile.diagnostics[0].kind];
+  const info = profile.diagnostics[0];
+  if (info?.kind === 'growth') return info.phase === 'startup' ? 'Session startup' : 'Context recovery';
+  if (profile.coverage.checks.every((c) => c.status === 'skipped')) return 'Limited data';
   return profile.sources ? 'Mixed sources' : 'No flags';
 }
 

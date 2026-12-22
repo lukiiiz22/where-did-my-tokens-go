@@ -198,11 +198,13 @@ p {
 }
 .total {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
-  gap: 12px;
+  gap: 2px 12px;
   margin: 10px 0 15px;
 }
 #total {
+  overflow-wrap: anywhere;
   font-size: clamp(38px, 4vw, 60px);
   line-height: 1.1;
   letter-spacing: -2px;
@@ -603,6 +605,15 @@ footer {
   }
 }
 
+@media (max-width: 360px) {
+  #total {
+    font-size: 10vw;
+  }
+  #units {
+    font-size: 16px;
+  }
+}
+
 #diagnostics summary {
   color: var(--mint);
 }
@@ -625,4 +636,59 @@ footer {
 #checks button,
 #checks code {
   font: 13px var(--mono);
+}
+
+#checks span,
+#checkRows span:first-of-type {
+  font: 12px var(--mono);
+  color: var(--dim);
+}
+#checks span {
+  margin-right: 10px;
+  text-transform: uppercase;
+}
+#checks [data-level='alert'] span,
+#checkRows [data-status='partial'] span:first-of-type {
+  color: var(--warm);
+}
+#checks [data-level='review'] span {
+  color: #f6c268;
+}
+#checks [data-level='info'] span,
+#checkRows [data-status='ran'] span:first-of-type {
+  color: var(--mint);
+}
+#checkRows {
+  margin-top: 12px;
+}
+#checkRows > div {
+  display: grid;
+  grid-template-columns: minmax(175px, 1fr) 75px 125px 2fr;
+  gap: 6px 16px;
+  align-items: baseline;
+  border-top: 1px solid var(--line);
+  padding: 10px 0;
+  font-size: 13px;
+}
+#checkRows code {
+  font: 12px var(--mono);
+}
+#checkRows span:last-child,
+#checkEvidence {
+  color: var(--dim);
+}
+#checkEvidence {
+  font-size: 13px;
+  margin: 12px 0 0;
+}
+@media (max-width: 790px) {
+  #checkRows > div {
+    grid-template-columns: 1fr auto;
+  }
+  #checkRows span:last-child {
+    grid-column: 1/-1;
+  }
+  #checkRows span:empty {
+    display: none;
+  }
 }

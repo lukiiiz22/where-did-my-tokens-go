@@ -26,7 +26,7 @@ function progress(text: string) {
 }
 
 function match(a: Sample | undefined, b: Sample, lag: number) {
-  if (!a || a.segment !== b.segment) return;
+  if (!a || !a.size || !b.size || a.segment !== b.segment) return;
   const small = b.lines.size < 5;
   let score,
     shared = 0;
@@ -112,6 +112,7 @@ export function createScanner() {
       if (!pair || !prev) continue;
       const run = (active[lag] ??= {
         kind: pair.kind,
+        level: pair.kind === 'cycle' ? 'alert' : pair.kind === 'short' ? 'review' : 'info',
         end: item.index,
         lastLine: line,
         start: prev.index,

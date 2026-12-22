@@ -96,7 +96,7 @@ export function notifier() {
       if (!delivered.has(id) && notice.lastLine > lastLine && (!baseline || active)) alerts.push(notice);
     };
     for (const d of s.diagnostics) {
-      if (d.kind === 'retry' || d.kind === 'compaction') {
+      if (d.level === 'alert') {
         emit(
           { kind: d.kind, firstLine: d.firstLine, lastLine: d.lastLine, message: describeDiagnostic(d) },
           d.lastLine === s.lastResult && d.lastLine > s.lastBoundary,
@@ -104,7 +104,7 @@ export function notifier() {
       }
     }
     for (const run of s.scan.findings) {
-      if (run.kind !== 'cycle') continue;
+      if (run.level !== 'alert') continue;
       if (
         s.diagnostics.some(
           (d) => d.kind === 'retry' && d.firstLine <= run.lastLine && d.lastLine >= run.firstLine,
@@ -117,7 +117,7 @@ export function notifier() {
           firstLine: run.firstLine,
           lastLine: run.lastLine,
           message:
-            'Possible loop · period ' +
+            'ALERT · Possible loop · period ' +
             run.period +
             ' · compare JSONL lines ' +
             run.firstLine +

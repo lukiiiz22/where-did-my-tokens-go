@@ -401,7 +401,16 @@ export function startViewer(initial, locales) {
       const extra = interval.length ? t('intervalTokens', { tokens: fmt(sumUsage(interval).total) }) : '';
       set(
         'advice',
-        [scope, detail, evidence, extra.trim(), hasPair ? '' : t('earlierFinding')].filter(Boolean).join(' '),
+        [
+          t('level_' + run.level) + ' ·',
+          scope,
+          detail,
+          evidence,
+          extra.trim(),
+          hasPair ? '' : t('earlierFinding'),
+        ]
+          .filter(Boolean)
+          .join(' '),
       );
     } else {
       const high = p.events[peak()];
@@ -446,14 +455,54 @@ export function startViewer(initial, locales) {
       $('pairButtons').append(btn);
     }
   }
+  function renderCoverage() {
+    const { checks, tools } = p.coverage;
+    const count = (status) => checks.filter((c) => c.status === status).length;
+    $('checkCoverage').querySelector('summary').textContent = t('checkSummary', {
+      ran: count('ran'),
+      partial: count('partial'),
+      skipped: count('skipped'),
+    });
+    const rows = $('checkRows');
+    rows.replaceChildren();
+    for (const { kind, status, reason, checked } of checks) {
+      const row = node('div', '');
+      row.dataset.status = status;
+      const unit = kind === 'growth' || kind === 'cache' ? 'windowCount' : 'resultCount';
+      row.append(
+        node('strong', t(kind === 'cycle' ? 'possibleLoop' : 'diag_' + kind)),
+        node('span', t('status_' + status)),
+        node('code', t(unit, { count: fmt(checked) })),
+        node('span', reason ? t('reason_' + reason) : ''),
+      );
+      rows.append(row);
+    }
+    set(
+      'checkEvidence',
+      t('checkEvidence', {
+        desktop: fmt(tools.desktop),
+        arrays: fmt(tools.arrays),
+        failures: fmt(tools.failures),
+      }),
+    );
+  }
+
   function renderDiagnostics() {
     const panel = $('diagnostics');
     const checks = $('checks');
     panel.hidden = !p.diagnostics.length;
     checks.replaceChildren();
     if (panel.hidden) return;
+    const title = (d) => t('diag_' + (d.phase ?? d.kind));
+    const first = p.diagnostics[0];
     panel.querySelector('summary').textContent =
-      t('diagnostics') + ' · ' + p.diagnostics.length + '   /   ' + t('diag_' + p.diagnostics[0].kind);
+      t('diagnostics') +
+      ' · ' +
+      p.diagnostics.length +
+      '   /   ' +
+      t('level_' + first.level) +
+      ' · ' +
+      title(first);
     for (const d of p.diagnostics) {
       const { kind, firstLine, lastLine } = d;
       const row = document.createElement('div');
@@ -463,7 +512,12 @@ export function startViewer(initial, locales) {
           .filter(([, value]) => typeof value === 'number')
           .map(([key, value]) => [key, fmt(value)]),
       );
-      text.append(node('strong', t('diag_' + kind)), node('p', t('diag_' + kind + '_detail', detail)));
+      row.dataset.level = d.level;
+      text.append(
+        node('span', t('level_' + d.level)),
+        node('strong', title(d)),
+        node('p', t('diag_' + (d.phase ?? kind) + '_detail', detail)),
+      );
       const location = 'L' + firstLine + (lastLine === firstLine ? '' : '–' + lastLine);
       const usage = kind === 'cache' || kind === 'growth';
       const rows = usage ? p.events : p.matrix.steps;
@@ -564,6 +618,7 @@ export function startViewer(initial, locales) {
     set('emptyGrid', t('emptyGrid'));
     renderEvidence();
     renderDiagnostics();
+    renderCoverage();
     notes();
     finding();
     inspect();

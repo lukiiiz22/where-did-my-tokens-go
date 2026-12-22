@@ -1,3 +1,4 @@
+import { describeCheck, coverageSummary } from './coverage.js';
 import { analyzeFile } from './files.js';
 import { sessionIndex, type Selection } from './discovery.js';
 import { list, pick, monitor } from './terminal.js';
@@ -56,19 +57,19 @@ function printReport(profile: Profile) {
         ' · coverage uncertain',
     );
   if (events.length) {
-    console.log('\n' + fmt(totals.total) + ' tokens · ' + fmt(events.length) + ' usage observations');
+    console.log(
+      '\nFresh input ' +
+        fmt(totals.fresh) +
+        ' · Cache writes ' +
+        fmt(totals.write) +
+        ' · Output ' +
+        fmt(totals.out),
+    );
+    console.log('  ' + fmt(totals.total) + ' tokens · ' + fmt(events.length) + ' usage observations');
     console.log(
       '  Input        ' + fmt(totals.input) + '   (' + percent(totals.read, totals.input) + ' cache reads)',
     );
-    console.log(
-      '  Fresh        ' +
-        fmt(totals.fresh) +
-        '   Cached  ' +
-        fmt(totals.read) +
-        '   Cache writes  ' +
-        fmt(totals.write),
-    );
-    console.log('  Output       ' + fmt(totals.out));
+    console.log('  Cache reads  ' + fmt(totals.read));
     const peak = events.reduce((p, e) => (e.fresh + e.write > p.fresh + p.write ? e : p));
     console.log(
       '  Peak input excluding cache reads   ' + fmt(peak.fresh + peak.write) + ' at JSONL line ' + peak.line,
@@ -109,6 +110,14 @@ function printReport(profile: Profile) {
     for (const diagnostic of profile.diagnostics.slice(0, 8))
       console.log('  ' + describeDiagnostic(diagnostic));
   }
+  console.log('\n' + coverageSummary(profile.coverage));
+  for (const check of profile.coverage.checks) console.log('  ' + describeCheck(check));
+  const evidence = profile.coverage.tools;
+  if (evidence.desktop)
+    console.log(
+      '  Desktop exec · ' + fmt(evidence.desktop) + ' results · ' + fmt(evidence.arrays) + ' arrays',
+    );
+  if (evidence.failures) console.log('  Explicit failures across all tools · ' + fmt(evidence.failures));
   const notes = Object.entries(quality)
     .filter(([, n]) => n)
     .map(([k, n]) => k + '=' + n);

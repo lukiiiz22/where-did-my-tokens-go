@@ -292,6 +292,7 @@ test('the scan retains early findings after the matrix evicts their text', () =>
   assert.deepEqual(p.scan.findings, [
     {
       kind: 'cycle',
+      level: 'alert',
       start: 0,
       end: 11,
       period: 1,

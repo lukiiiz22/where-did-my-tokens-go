@@ -1,4 +1,6 @@
-import { createDiagnostics, usageDiagnostics, callKey } from './diagnostics.js';
+import { coverage } from './coverage.js';
+import { extractOutput, literalRead } from './tool-output.js';
+import { createDiagnostics, usageDiagnostics, callKey, severity } from './diagnostics.js';
 import type { Observation } from './types.js';
 import type { Usage, Result, Counters, Mark, Profile, Quality, Provider, Tool } from './types.js';
 
@@ -15,6 +17,8 @@ const valid = (value: unknown): value is number =>
 const fields = ['fresh', 'read', 'write', 'out'] as const;
 const usableId = (id: unknown): id is string => typeof id === 'string' && id.length > 0;
 const toolTypes = new Map<string, Tool>([
+  ['exec', 'Exec'],
+  ['functions.exec', 'Exec'],
   ['exec_command', 'Shell'],
   ['shell', 'Shell'],
   ['shell_command', 'Shell'],
@@ -44,42 +48,6 @@ function counters(u: unknown, claude = false): Counters | null {
   return { fresh, read, write, out };
 }
 
-function extractText(body: unknown, shell: boolean) {
-  if (typeof body === 'string' && body.trimStart().startsWith('{')) {
-    try {
-      const value: unknown = JSON.parse(body);
-      if (shell && object(value) && object(value.metadata) && typeof value.output === 'string') {
-        const exit = value.metadata.exit_code;
-        return {
-          text: value.output,
-          failed: typeof exit === 'number' && Number.isInteger(exit) && exit !== 0,
-        };
-      }
-      if (object(value) && value.metadata && typeof value.output === 'string')
-        return { text: value.output, failed: false };
-    } catch {
-      /* Shell output may begin with a literal brace. */
-    }
-  }
-  if (Array.isArray(body)) {
-    return {
-      failed: false,
-      text: body
-        .map((v: unknown) =>
-          typeof v === 'string' ? v : object(v) && typeof v.text === 'string' ? v.text : '',
-        )
-        .join('\n'),
-    };
-  }
-  const text = typeof body === 'string' ? body : '';
-  const status =
-    shell &&
-    /^(?:Chunk ID: [^\n]+\n)?Wall time: [^\n]+\nProcess exited with code (-?\d+)(?:\r?\n|$)/.exec(
-      text.slice(0, 512),
-    );
-  return { text, failed: !!status && Number(status[1]) !== 0 };
-}
-
 export function createProfiler(onProject?: (cwd: string) => void, onProvider?: (name: Provider) => void) {
   const responses: Usage[] = [],
     snapshots: Usage[] = [];
@@ -89,7 +57,7 @@ export function createProfiler(onProject?: (cwd: string) => void, onProvider?: (
   const marks: Mark[] = [];
   const pendingKeys = new Map<string, string>();
   const responseIds = new Map<string, Usage>(),
-    tools = new Map<string, { tool: Tool; issuedAfter: number }>(),
+    tools = new Map<string, { tool: Tool; issuedAfter: number; read: boolean }>(),
     completed = new Set<string>();
   let provider: Provider | undefined,
     session: string | undefined,
@@ -202,14 +170,16 @@ export function createProfiler(onProject?: (cwd: string) => void, onProvider?: (
         pendingKeys.set(id, key);
         if (pendingKeys.size > 128) pendingKeys.delete(pendingKeys.keys().next().value!);
       }
+      const tool = typeof name === 'string' ? (toolTypes.get(name) ?? 'Tool') : 'Tool';
       tools.set(id, {
-        tool: typeof name === 'string' ? (toolTypes.get(name) ?? 'Tool') : 'Tool',
+        tool,
+        read: !!key && (tool === 'Shell' || tool === 'Exec') && literalRead(input),
         issuedAfter: resultCount,
       });
     }
   }
 
-  function toolEnd(id: unknown, body: unknown, isError = false) {
+  function toolEnd(id: unknown, body: unknown, isError?: boolean) {
     if (usableId(id) && completed.has(id)) {
       quality.duplicateResults++;
       return;
@@ -217,27 +187,36 @@ export function createProfiler(onProject?: (cwd: string) => void, onProvider?: (
     const call = usableId(id) ? tools.get(id) : undefined;
     const key = usableId(id) ? pendingKeys.get(id) : undefined;
     if (usableId(id)) pendingKeys.delete(id);
-    const { text, failed } = extractText(body, call?.tool === 'Shell');
-    if (!text.trim() || text.length > limits.retainedChars) {
+    const desktop = call?.tool === 'Exec';
+    const { text, outcome, size, received } = extractOutput(body, call?.tool ?? 'Tool', isError);
+    if (usableId(id)) tools.delete(id);
+    if (
+      (!received && outcome !== 'failed') ||
+      size > limits.retainedChars ||
+      text.length > limits.retainedChars
+    ) {
       quality.skippedResults++;
       checks.boundary();
       segment++;
       return;
     }
     if (usableId(id)) completed.add(id);
+    if (desktop) {
+      checks.evidence.desktop++;
+      if (Array.isArray(body)) checks.evidence.arrays++;
+    }
     resultCount++;
     retained += text.length;
     const result: Result = {
       text,
       line,
-      tool: call?.tool ?? 'Tool',
+      tool: call?.read ? 'Read' : (call?.tool ?? 'Tool'),
       segment,
       issuedAfter: call?.issuedAfter,
     };
     scanner.push(result);
-    checks.push(result, resultCount - 1, key, failed || isError);
+    checks.push(result, resultCount - 1, key, outcome, size);
     results.push(result);
-    if (usableId(id)) tools.delete(id);
     while (results.length > limits.results || retained > limits.retainedChars) {
       retained -= results.shift()!.text.length;
     }
@@ -276,10 +255,11 @@ export function createProfiler(onProject?: (cwd: string) => void, onProvider?: (
     if (row.type === 'event_msg' && p) {
       identify('Codex');
       if (p.type === 'token_count') legacy(p.info);
-      if (p.type === 'user_message') boundary('prompt');
+      if (p.type === 'user_message' || p.type === 'task_started') boundary('prompt');
     }
     if (row.type === 'response_item' && p) {
       identify('Codex');
+      if (p.type === 'message' && p.role === 'user') boundary('prompt');
       if (p.type === 'function_call' || p.type === 'custom_tool_call')
         toolStart(p.call_id, p.name, p.arguments ?? p.input);
       if (p.type === 'function_call_output' || p.type === 'custom_tool_call_output')
@@ -301,7 +281,12 @@ export function createProfiler(onProject?: (cwd: string) => void, onProvider?: (
       if (row.type === 'user' && !blocks.some((v) => v?.type === 'tool_result')) boundary('prompt');
       for (const block of blocks) {
         if (block?.type === 'tool_use') toolStart(block.id, block.name, block.input);
-        if (block?.type === 'tool_result') toolEnd(block.tool_use_id, block.content, block.is_error === true);
+        if (block?.type === 'tool_result')
+          toolEnd(
+            block.tool_use_id,
+            block.content,
+            typeof block.is_error === 'boolean' ? block.is_error : undefined,
+          );
       }
     }
   }
@@ -325,16 +310,20 @@ export function createProfiler(onProject?: (cwd: string) => void, onProvider?: (
   function state() {
     const snapshotQuality = { ...quality };
     const { events, sources } = selectUsage(responses, snapshots, snapshotQuality, hasStandaloneSnapshots);
-    const diagnostics = checks.entries();
-    if (!sources) diagnostics.push(...usageDiagnostics(events, marks));
-    diagnostics.sort((a, b) => b.lastLine - a.lastLine);
+    const windows = usageDiagnostics(events, marks);
+    const priority = { alert: 0, review: 1, info: 2 };
+    const diagnostics = [...checks.entries(), ...windows.rows]
+      .map((d) => ({ ...d, level: severity(d) }))
+      .sort((a, b) => priority[a.level] - priority[b.level] || b.lastLine - a.lastLine);
+    const scan = scanner.finish();
     return {
       quality: snapshotQuality,
       events,
       sources,
       diagnostics,
       totals: sumUsage(events),
-      scan: scanner.finish(),
+      scan,
+      coverage: coverage(checks.evidence, scan, snapshotQuality, marks, events, sources, windows),
     };
   }
 

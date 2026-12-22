@@ -1,6 +1,6 @@
 // Values derived from transcript strings must use fixed labels before export.
 export type Provider = 'Codex' | 'Claude Code';
-export type Tool = 'Shell' | 'Edit' | 'Read' | 'Write' | 'Search' | 'Web' | 'Agent' | 'Tool';
+export type Tool = 'Shell' | 'Exec' | 'Edit' | 'Read' | 'Write' | 'Search' | 'Web' | 'Agent' | 'Tool';
 export type Mark = { kind: 'reset' | 'prompt' | 'compact'; line: number };
 export type Counters = { fresh: number; read: number; write: number; out: number };
 export type Usage = Counters & { line: number; kind: 'response' | 'message' | 'last' | 'delta' };
@@ -25,7 +25,9 @@ export type Step = Omit<Result, 'text' | 'issuedAfter'> & {
 };
 export type Pair = { i: number; j: number; shared: number };
 export type Loop = { start: number; end: number; period: number; score: number };
+export type Severity = 'info' | 'review' | 'alert';
 export type Finding = Loop & {
+  level: Severity;
   kind: 'short' | 'cycle' | 'progress' | 'batch';
   firstLine: number;
   matchLine: number;
@@ -44,7 +46,8 @@ export type Matrix = {
 };
 export type Profile = {
   version: 2;
-  diagnostics: Diagnostic[];
+  diagnostics: (Diagnostic & { level: Severity })[];
+  coverage: Coverage;
   demo?: 'steady' | 'loop';
   scan: Scan;
   sources: Sources | null;
@@ -63,7 +66,7 @@ export type Diagnostic = {
 } & (
   | { kind: 'retry' | 'reread' | 'compaction'; count: number }
   | { kind: 'large'; chars: number }
-  | { kind: 'growth' | 'cache'; before: number; after: number }
+  | { kind: 'growth' | 'cache'; before: number; after: number; phase?: 'startup' | 'recovery' }
 );
 export type Observation = {
   provider: Provider | undefined;
@@ -75,5 +78,39 @@ export type Observation = {
   lastBoundary: number;
   sources: Sources | null;
   quality: Quality;
-  diagnostics: Diagnostic[];
+  diagnostics: (Diagnostic & { level: Severity })[];
+  coverage: Coverage;
+};
+
+export type Check = {
+  kind: Diagnostic['kind'] | 'cycle';
+  status: 'ran' | 'partial' | 'skipped';
+  checked: number;
+  reason?:
+    | 'results'
+    | 'incomplete'
+    | 'status'
+    | 'literal'
+    | 'reads'
+    | 'compactions'
+    | 'identity'
+    | 'windows'
+    | 'mixed'
+    | 'deltas'
+    | 'usage';
+};
+export type ToolEvidence = {
+  desktop: number;
+  arrays: number;
+  failures: number;
+  known: number;
+  reads: number;
+  unclassified: number;
+  comparable: number;
+  empty: number;
+};
+export type Coverage = {
+  checks: Check[];
+  tools: ToolEvidence;
+  usageSource: 'responses' | 'snapshots' | 'none';
 };
