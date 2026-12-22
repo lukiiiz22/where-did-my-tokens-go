@@ -1,11 +1,17 @@
+import type { Usage, Quality, Sources } from './types.js';
 import { sumUsage } from './metrics.js';
 
-const categories = ['fresh', 'read', 'write', 'out'];
+const categories = ['fresh', 'read', 'write', 'out'] as const;
 
 // The two Codex streams can overlap without a common identifier. Preserve
 // both subtotals and select one intact timeline. Never add them by arrival
 // order or claim that two equal amounts identify the same request.
-export function selectUsage(responses, snapshots, quality, hasStandaloneSnapshots) {
+export function selectUsage(
+  responses: Usage[],
+  snapshots: Usage[],
+  quality: Quality,
+  hasStandaloneSnapshots: boolean,
+): { events: Usage[]; sources: Sources | null } {
   if (!responses.length || !snapshots.length) {
     return { events: responses.length ? responses : snapshots, sources: null };
   }

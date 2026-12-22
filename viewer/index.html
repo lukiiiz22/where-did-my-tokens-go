@@ -148,16 +148,6 @@
     <script id="translations" type="application/json">/* LOCALES */</script>
     <script id="program" type="module">
       /* APP */
-      if (typeof document === 'undefined') {
-        self.onmessage = async ({data}) => {
-          try {
-            const profile = await readProfile(data.stream(), {maxBytes: 128 * 1024 * 1024});
-            self.postMessage({profile});
-          } catch (error) {
-            self.postMessage({error: importError(error)});
-          }
-        };
-      } else startViewer(JSON.parse($('initial').textContent), JSON.parse($('translations').textContent));
     </script>
   </body>
 </html>

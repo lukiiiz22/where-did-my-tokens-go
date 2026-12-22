@@ -1,12 +1,13 @@
+import type { Profile } from './types.js';
 import { createProfiler } from './profile.js';
 
 // Generate synthetic rollouts rather than hard-coding the chart. Each fixture
 // passes through the same parsers, counters and recurrence detector as a file.
 export function demoRows(name = 'loop') {
   if (!['loop', 'steady'].includes(name)) throw Error('Unknown demo.');
-  const rows = [];
-  const emit = (value) => rows.push(value);
-  const item = (payload) => emit({ type: 'response_item', payload });
+  const rows: { type: string; payload: Record<string, unknown> }[] = [];
+  const emit = (value: (typeof rows)[number]) => rows.push(value);
+  const item = (payload: Record<string, unknown>) => emit({ type: 'response_item', payload });
   emit({ type: 'event_msg', payload: { type: 'user_message' } });
   for (let i = 0; i < 48; i++) {
     const loop = name === 'loop' && i >= 12;
@@ -33,7 +34,8 @@ export function demoRows(name = 'loop') {
   return rows;
 }
 
-export function demoProfile(name = 'loop') {
+export function demoProfile(name = 'loop'): Profile {
+  if (name !== 'loop' && name !== 'steady') throw Error('Unknown demo.');
   const profiler = createProfiler();
   for (const row of demoRows(name)) profiler.push(JSON.stringify(row));
   return { ...profiler.finish(), demo: name };

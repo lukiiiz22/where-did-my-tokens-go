@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { readFile, mkdir, copyFile, writeFile } from 'node:fs/promises';
-import { demoRows } from '../src/demo.js';
-import { createProfiler } from '../src/profile.js';
-import { similarity } from '../src/metrics.js';
+import { demoRows } from '../lib/demo.js';
+import { createProfiler } from '../lib/profile.js';
+import { similarity } from '../lib/metrics.js';
 
 // Both traces use the same multiset of outputs and identical usage observations.
 const original = demoRows();

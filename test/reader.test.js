@@ -1,9 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { runInNewContext } from 'node:vm';
-import { readProfile } from '../src/profile.js';
-import { buildReport } from '../src/report.js';
-import { demoProfile } from '../src/demo.js';
+import { readProfile } from '../lib/profile.js';
+import { buildReport } from '../lib/report.js';
+import { demoProfile } from '../lib/demo.js';
 
 // A single synthetic record encoded by zstd so the suite runs without a system codec.
 const text = Buffer.from(

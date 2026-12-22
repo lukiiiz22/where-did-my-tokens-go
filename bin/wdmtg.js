@@ -3,10 +3,10 @@ import { createReadStream } from 'node:fs';
 import { mkdir, writeFile, lstat } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { parseArgs } from 'node:util';
-import { readProfile } from '../src/profile.js';
-import { demoProfile } from '../src/demo.js';
-import { describeFinding, describePair, reviewNote } from '../src/summary.js';
-import { buildReport } from '../src/report.js';
+import { readProfile } from '../lib/profile.js';
+import { demoProfile } from '../lib/demo.js';
+import { describeFinding, describePair, reviewNote } from '../lib/summary.js';
+import { buildReport } from '../lib/report.js';
 
 const help = `Where Did My Tokens Go?   ·   wdmtg
 

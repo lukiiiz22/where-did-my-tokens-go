@@ -1,11 +1,20 @@
+import type { Finding, Result, Scan } from './types.js';
+type Sample = Omit<Result, 'text'> & {
+  index: number;
+  size: number;
+  lines: Set<string>;
+  exact: string | null;
+  progress: ReturnType<typeof progress>;
+};
 import { limits, comparableLines } from './metrics.js';
 
 const maxLag = 12;
 const maxFindings = 64;
-const byLength = (a, b) => b.end - b.start - (a.end - a.start) || a.period - b.period || a.start - b.start;
+const byLength = (a: Finding, b: Finding) =>
+  b.end - b.start - (a.end - a.start) || a.period - b.period || a.start - b.start;
 
 // A changing step counter is evidence of progress. A timestamp by itself is not.
-function progress(text) {
+function progress(text: string) {
   const m =
     /^[ \t]*(finished|completed|progress|processed|step)[ \t]*(?::[ \t]*)?(\d{1,9})[ \t]*(?:of[ \t]+|\/[ \t]*|(?=%))(\d{1,9}|%)(?=\s|$|[.,])/im.exec(
       text,
@@ -16,7 +25,7 @@ function progress(text) {
   return value <= total ? { field: m[1].toLowerCase(), value, total } : null;
 }
 
-function match(a, b, lag) {
+function match(a: Sample | undefined, b: Sample, lag: number) {
   if (!a || a.segment !== b.segment) return;
   const small = b.lines.size < 5;
   let score,
@@ -33,7 +42,7 @@ function match(a, b, lag) {
     if (shared < 5 || score < 0.6) return;
   }
   // Calls issued before a previous result returned cannot be retries of it.
-  let kind = 'cycle';
+  let kind: Finding['kind'] = 'cycle';
   if (b.issuedAfter != null && b.issuedAfter <= a.index) kind = 'batch';
   else if (
     a.progress &&
@@ -50,14 +59,14 @@ function match(a, b, lag) {
 // Keep rolling comparisons independent of the display matrix. Only indices,
 // row positions, scores and fixed classifications survive in the report.
 export function createScanner() {
-  const recent = [],
-    active = Array(maxLag + 1).fill(null),
-    candidates = [];
+  const recent: Sample[] = [],
+    active = Array<Finding | null>(maxLag + 1).fill(null),
+    candidates: Finding[] = [];
   let count = 0,
     chars = 0,
     truncated = false,
     limited = 0;
-  function close(period) {
+  function close(period: number) {
     const run = active[period];
     if (!run) return;
     active[period] = null;
@@ -71,13 +80,13 @@ export function createScanner() {
       truncated = true;
     }
   }
-  function push({ text, line, tool, segment, issuedAfter }) {
-    if (recent.length && recent.at(-1).segment !== segment) {
+  function push({ text, line, tool, segment, issuedAfter }: Result) {
+    if (recent.length && recent.at(-1)?.segment !== segment) {
       recent.length = 0;
       chars = 0;
     }
     while (recent.length && chars + text.length > limits.retainedChars) {
-      chars -= recent.shift().size;
+      chars -= recent.shift()!.size;
       limited++;
     }
     const lines = comparableLines(text);
@@ -96,9 +105,11 @@ export function createScanner() {
       const prev = recent.at(-lag);
       const pair = match(prev, item, lag);
       if (active[lag]?.kind !== pair?.kind) close(lag);
-      if (!pair) continue;
+      if (!pair || !prev) continue;
       const run = (active[lag] ??= {
         kind: pair.kind,
+        end: item.index,
+        lastLine: line,
         start: prev.index,
         period: lag,
         firstLine: prev.line,
@@ -118,11 +129,11 @@ export function createScanner() {
     }
     recent.push(item);
     chars += text.length;
-    if (recent.length > maxLag) chars -= recent.shift().size;
+    if (recent.length > maxLag) chars -= recent.shift()!.size;
   }
-  function finish() {
+  function finish(): Scan {
     for (let k = 1; k <= maxLag; k++) close(k);
-    const findings = [];
+    const findings: Finding[] = [];
     for (const run of candidates.sort(byLength)) {
       if (findings.some((earlier) => run.start <= earlier.end && run.end >= earlier.start)) continue;
       if (findings.length === maxFindings) {

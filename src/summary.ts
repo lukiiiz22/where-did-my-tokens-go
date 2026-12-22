@@ -1,3 +1,4 @@
+import type { Profile, Finding } from './types.js';
 import { sumUsage } from './metrics.js';
 
 export const findingNames = {
@@ -6,7 +7,7 @@ export const findingNames = {
   progress: 'Repeated output with progress',
   batch: 'Calls issued before earlier results returned',
 };
-export function describeFinding(run) {
+export function describeFinding(run: Finding) {
   const span = '#' + (run.start + 1) + '–#' + (run.end + 1);
   return (
     findingNames[run.kind] +
@@ -21,7 +22,7 @@ export function describeFinding(run) {
   );
 }
 
-export function describePair({ firstLine, matchLine, firstPair }) {
+export function describePair({ firstLine, matchLine, firstPair }: Finding) {
   const { from, to, shared, onlyFirst, onlySecond } = firstPair;
   const location =
     firstLine === matchLine ? 'results on line ' + firstLine : 'lines ' + firstLine + ' and ' + matchLine;
@@ -39,7 +40,7 @@ export function describePair({ firstLine, matchLine, firstPair }) {
 
 // Construct notes from a fixed set of measurements. Keep the transcript,
 // including any user-controlled tool names and descriptions, out of exports.
-export function reviewNote(profile) {
+export function reviewNote(profile: Profile) {
   const { matrix, scan, sources, totals, events } = profile;
   const data = profile.demo ? 'Synthetic demo' : 'Local transcript';
   const rows = ['## ' + profile.provider + ' session review', '', data + ' · Where Did My Tokens Go?', ''];

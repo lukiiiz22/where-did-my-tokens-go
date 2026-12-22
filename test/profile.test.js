@@ -1,11 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { createProfiler, readProfile } from '../src/profile.js';
-import { demoProfile } from '../src/demo.js';
-import { similarity } from '../src/metrics.js';
-import { reviewNote } from '../src/summary.js';
-import { buildReport } from '../src/report.js';
+import { createProfiler, readProfile } from '../lib/profile.js';
+import { demoProfile } from '../lib/demo.js';
+import { similarity } from '../lib/metrics.js';
+import { reviewNote } from '../lib/summary.js';
+import { buildReport } from '../lib/report.js';
 
 function profile(...rows) {
   const reader = createProfiler();
@@ -202,7 +202,7 @@ test('standalone viewer defaults to English and displays the package version', a
   const { version } = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'));
   const html = await buildReport(demoProfile('loop'));
   assert.match(html, /<html lang="en">/);
-  assert.match(html, /language\.value = 'en'/);
+  assert.match(html, /language\.value = ['"]en['"]/);
   assert.match(html, /"open":"Open JSONL"/);
   assert.match(html, /"overlap":"Tool output overlap"/);
   assert.ok(html.includes('wdmtg · ' + version));

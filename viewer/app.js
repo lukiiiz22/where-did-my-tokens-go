@@ -1,5 +1,4 @@
 import { similarity, sumUsage } from '../src/metrics.js';
-import { readProfile } from '../src/profile.js';
 import { reviewNote } from '../src/summary.js';
 import { demoProfile } from '../src/demo.js';
 
@@ -223,7 +222,7 @@ function saveCard(p) {
   });
 }
 
-function importError(error) {
+export function importError(error) {
   const message = error?.message ?? '';
   if (message === 'large') return 'largeFile';
   if (message.includes('Zstandard')) return 'badZstd';
