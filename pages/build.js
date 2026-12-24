@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFile, mkdir, copyFile, writeFile } from 'node:fs/promises';
+import { demoCommand, sessionCommands } from '../lib/commands.js';
 import { demoRows } from '../lib/demo.js';
 import { createProfiler } from '../lib/profile.js';
 import { notifier } from '../lib/watch.js';
@@ -78,7 +79,27 @@ assert.doesNotMatch(note, /<\/script/i);
 const styles = await read('replay.css');
 const script = await read('replay.js');
 assert.doesNotMatch(script, /<\/script/i);
+
+// Render the commands as selectable text even when the Clipboard API is unavailable.
+function commandRow({ id, label, command }) {
+  const suffix = id === 'demo' ? '' : '-' + id;
+  // Keep the leading dashes with each option without adding characters to the clipboard.
+  const text = command.replace(/--\S+/g, '<span>$&</span>');
+  return `<div class="command">
+    <strong>${label}</strong>
+    <code id="command${suffix}">${text}</code>
+    <button type="button" id="copy${suffix}" title="${command}" aria-label="Copy ${label} command" aria-describedby="command${suffix}">
+      <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" aria-hidden="true">
+        <rect x="7" y="7" width="10.5" height="11" rx="1.5" />
+        <path d="M4.5 13H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h7a2 2 0 0 1 2 2v.5" />
+      </svg>
+      <span>Copy</span><b>${label}</b>
+    </button>
+  </div>`;
+}
+
 const html = (await read('index.html'))
+  .replace('<!-- COMMAND_ROWS -->', () => [demoCommand, ...sessionCommands].map(commandRow).join('\n'))
   .replace('/* REPLAY_STYLES */', () => styles)
   .replace('/* REPLAY_SCRIPT */', () => script)
   .replace(/\s*__REPORT__\s*/, () => note)

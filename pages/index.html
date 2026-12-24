@@ -604,29 +604,17 @@
               First alert
             </button>
           </div>
-          <div class="launch">
+          <div class="launch" id="terminal" role="group" aria-labelledby="terminalTitle">
             <div class="launchIntro">
-              <h2>Try it in your terminal</h2>
-              <p>Node.js 20+ · <a href="watch-demo.gif">Terminal GIF ↗</a></p>
+              <h2 id="terminalTitle">Copy a command</h2>
+              <p>
+                Try sample data or watch your latest local session. Press <kbd>Q</kbd> in the terminal to quit.
+              </p>
+              <p class="requirements">Node.js 20+ · <a href="watch-demo.gif">Watch GIF ↗</a></p>
             </div>
-            <div class="command">
-              <code id="command">npx where-did-my-tokens-go watch --demo</code>
-              <button id="copy" type="button" aria-label="Copy demo command">
-                <svg
-                  width="17"
-                  height="17"
-                  viewBox="0 0 20 20"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="1.65"
-                  aria-hidden="true"
-                >
-                  <rect x="7" y="7" width="10.5" height="11" rx="1.5" />
-                  <path d="M4.5 13H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h7a2 2 0 0 1 2 2v.5" />
-                </svg>
-                <span>Copy</span>
-              </button>
-              <span id="copyStatus" role="status"></span>
+            <div class="commands">
+              <!-- COMMAND_ROWS -->
+              <span id="copyStatus" role="status" aria-atomic="true"></span>
             </div>
           </div>
         </div>

@@ -1,7 +1,7 @@
 import { describeCheck, coverageSummary } from './coverage.js';
 import { analyzeFile } from './files.js';
 import { sessionIndex, type Selection } from './discovery.js';
-import { list, pick, monitor } from './terminal.js';
+import { list, pick, monitor, showSessionCommands } from './terminal.js';
 import type { Profile } from './types.js';
 import { describeDiagnostic } from './diagnostics.js';
 import { mkdir, writeFile, lstat } from 'node:fs/promises';
@@ -123,6 +123,7 @@ function printReport(profile: Profile) {
     .map(([k, n]) => k + '=' + n);
   if (notes.length) console.log('\nParser notes   ' + notes.join('  '));
   console.log('\nOverlap alone cannot establish wasted tokens or charges.');
+  if (demo) showSessionCommands();
 }
 
 function numberOption(value: string | undefined, fallback: number, min: number, max: number, name: string) {

@@ -1,6 +1,6 @@
 {
   "name": "where-did-my-tokens-go",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "description": "Profile Codex and Claude Code sessions locally. Find repeated tool output and inspect token usage.",
   "type": "module",
   "bin": {

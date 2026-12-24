@@ -1,4 +1,5 @@
 import { activityTracker, type Activity } from './activity.js';
+import { sessionCommands } from './commands.js';
 import { coverageSummary, describeCheck } from './coverage.js';
 import { createInterface } from 'node:readline/promises';
 import { stdin, stdout } from 'node:process';
@@ -13,6 +14,14 @@ const tty = !!(stdin.isTTY && stdout.isTTY);
 const color = (n: number, s: string) =>
   stdout.isTTY && process.env.NO_COLOR === undefined ? '\x1b[' + n + 'm' + s + '\x1b[0m' : s;
 const title = (name: string) => color(96, 'wdmtg') + '   /   ' + name;
+
+export function showSessionCommands() {
+  console.log('\nWatch your latest local session · Run one command below. Press Q to quit.');
+  for (const { label, command } of sessionCommands) {
+    console.log('\n' + color(96, label));
+    console.log(command);
+  }
+}
 
 type Listing = Awaited<ReturnType<ReturnType<typeof sessionIndex>>>;
 function table(data: Listing, sort: Selection['sort']) {
@@ -312,10 +321,13 @@ export async function monitor(path: string | undefined, interval: number, json: 
       stdin.setRawMode(previousRaw);
       stdin.pause();
       stdout.write('\x1b[?25h\x1b[?1049l');
-      if (latest) console.log(title(path ? 'Watch ended' : 'Demo complete') + ' · ' + totals(latest.state));
+      const summary = path ? 'Watch ended' : stop.signal.aborted ? 'Demo stopped' : 'Demo complete';
+      if (latest) console.log(title(summary) + ' · ' + totals(latest.state));
       if (latest?.state.observed)
         console.log(activityLines(tracker.snapshot(performance.now()), !path).join('\n'));
       if (notice) console.log(notice.message);
     }
   }
+  // Print only after leaving the alternate screen so the commands stay visible.
+  if (path === undefined && !json && !stop.signal.aborted) showSessionCommands();
 }

@@ -10,6 +10,8 @@ Run this synthetic demo with Node.js 20 or newer. It reads no session files.
 npx where-did-my-tokens-go watch --demo
 ```
 
+When the demo finishes, the terminal shows a command for each provider. You can also [copy a command from the replay](https://lukiiiz22.github.io/where-did-my-tokens-go/#terminal). Copying a command does not read any files. Run it in a terminal to start monitoring.
+
 <picture>
   <source media="(prefers-reduced-motion: reduce)" srcset="docs/watch-demo.png">
   <img src="docs/watch-demo.gif" alt="The wdmtg terminal replay flags a possible four-step loop at tool result 24 and points to JSONL lines 40 and 52.">
@@ -21,17 +23,21 @@ Running from a clone of this repository? Use `npx where-did-my-tokens-go@latest 
 
 ## Watch your own session
 
-Open the local picker and press **Y** to find recent sessions. Enter **W 1** to follow the first one. Pressing Enter at the initial prompt exits without scanning your logs.
+Choose your provider to watch its most recently modified local session. Press **Q** to quit.
 
-```sh
-npx where-did-my-tokens-go
-```
-
-To skip the picker and watch the most recently modified Codex session, run the command below. Use `--provider claude` for Claude Code.
+**Codex**
 
 ```sh
 npx where-did-my-tokens-go watch --latest --provider codex
 ```
+
+**Claude Code**
+
+```sh
+npx where-did-my-tokens-go watch --latest --provider claude
+```
+
+To pick a different session, run `npx where-did-my-tokens-go` and press **Y** to find recent sessions. Enter **W 1** to follow the first one. Pressing Enter at the initial prompt exits without scanning your logs.
 
 **Since watch** separates new fresh input, cache reads, cache writes and output from the session history. The recent rate includes cache reads and covers up to the last 60 seconds. It measures how quickly the log reports tokens. A large cached request can move it sharply.
 
@@ -73,7 +79,7 @@ npx where-did-my-tokens-go ./session.jsonl.zst --markdown > review.md
 npx where-did-my-tokens-go - --json < ./session.jsonl
 ```
 
-To run the exact v0.3.1 build from GitHub, use the [release archive](https://github.com/lukiiiz22/where-did-my-tokens-go/releases/download/v0.3.1/where-did-my-tokens-go-0.3.1.tgz) as the package argument to `npx`.
+To run a specific build from GitHub, copy the link to its `.tgz` archive from [Releases](https://github.com/lukiiiz22/where-did-my-tokens-go/releases) and use that URL as the package argument to `npx`.
 
 **Discovery** reads recent files under `$CODEX_HOME/sessions` and `$CLAUDE_CONFIG_DIR/projects`, defaulting to `~/.codex/sessions` and `~/.claude/projects`. Use `--root DIR` to restrict discovery to a directory of your choice. Sorting and filtering apply to a recent window. See [discovery limits](docs/method.md#discovery-and-live-monitoring).
 

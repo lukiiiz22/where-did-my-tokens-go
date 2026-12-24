@@ -109,42 +109,66 @@ function initReplay(replay, steps) {
   motion.addEventListener('change', () => {
     if (motion.matches) pause();
   });
-  if (motion.matches || window.location.hash === '#compare' || document.hidden) seek(alert.result);
+  if (motion.matches || ['#compare', '#terminal'].includes(window.location.hash) || document.hidden)
+    seek(alert.result);
   else {
     render(1);
     start();
   }
 }
 
-function initCommand() {
-  const copy = byId('copy');
-  const command = byId('command');
+function initCommands() {
   const status = byId('copyStatus');
+  const rows = document.querySelectorAll('.command');
+  let preview = rows[0];
+  preview.classList.add('active');
   let reset;
-  copy.onclick = async () => {
+  let request = 0;
+
+  function clearFeedback() {
     clearTimeout(reset);
-    copy.querySelector('span').textContent = 'Copy';
-    try {
-      await navigator.clipboard.writeText(command.textContent);
-      copy.querySelector('span').textContent = 'Copied';
-      status.textContent = 'Demo command copied.';
-      status.classList.remove('manual');
-    } catch {
-      const range = document.createRange();
-      range.selectNodeContents(command);
-      const selection = getSelection();
-      selection.removeAllRanges();
-      selection.addRange(range);
-      status.textContent = 'Command selected. Copy it from the selection.';
-      status.classList.add('manual');
-    }
-    reset = setTimeout(() => {
-      copy.querySelector('span').textContent = 'Copy';
-      status.textContent = '';
-      status.classList.remove('manual');
-    }, 3500);
-  };
+    const button = preview.querySelector('button');
+    button.querySelector('span').textContent = 'Copy';
+    button.classList.remove('copied');
+    status.textContent = '';
+    status.classList.remove('manual');
+  }
+
+  for (const row of rows) {
+    const button = row.querySelector('button');
+    const command = row.querySelector('code');
+    const label = row.querySelector('strong').textContent;
+    button.onclick = async () => {
+      const current = ++request;
+      clearFeedback();
+      preview.classList.remove('active');
+      preview = row;
+      preview.classList.add('active');
+      try {
+        await navigator.clipboard.writeText(command.textContent);
+        if (current !== request) return;
+        button.querySelector('span').textContent = 'Copied';
+        button.classList.add('copied');
+        status.textContent = label + ' command copied.';
+      } catch {
+        if (current !== request) return;
+        const range = document.createRange();
+        range.selectNodeContents(command);
+        const selection = getSelection();
+        selection?.removeAllRanges();
+        selection?.addRange(range);
+        status.textContent =
+          selection?.toString() === command.textContent
+            ? label + ' command selected. Copy it manually.'
+            : 'Select and copy the ' + label + ' command manually.';
+        status.classList.add('manual');
+        status.scrollIntoView({ block: 'nearest' });
+        return;
+      }
+      reset = setTimeout(clearFeedback, 3500);
+    };
+  }
 }
 
 initReplay(model.replay, model.periodic.steps);
-initCommand();
+initCommands();
