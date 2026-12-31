@@ -1,3 +1,5 @@
+import { budgetView } from './budgets.js';
+import { selectionMax, selectionBytes } from '../src/usage-snapshot.js';
 import { similarity, sumUsage } from '../src/metrics.js';
 import { reviewNote } from '../src/summary.js';
 import { demoProfile } from '../src/demo.js';
@@ -224,6 +226,7 @@ function saveCard(p) {
 
 export function importError(error) {
   const message = error?.message ?? '';
+  if (['noTimedUsage', 'fileCount', 'tooManyCharges'].includes(message)) return message;
   if (message === 'large') return 'largeFile';
   if (message.includes('Zstandard')) return 'badZstd';
   if (message.startsWith('Mixed sessions')) return 'mixedFile';
@@ -264,7 +267,10 @@ export function startViewer(initial, locales) {
   };
   const cache = (a) => pct(a.read, a.read + a.write + a.fresh);
 
+  const budget = budgetView({ $, t, fmt, node, set, pressed });
+  let showingBudget = false;
   function redraw() {
+    if (showingBudget) return;
     boxes = drawGraph(p, index, mode, t);
     const { ctx, width } = canvasSize($('grid'));
     drawMatrix(ctx, p.matrix, 0, 0, width, step, other);
@@ -580,7 +586,16 @@ export function startViewer(initial, locales) {
     if (!$('status').hidden) set('status', t($('status').dataset.message));
     set('drop', t('drop'));
     $('local').hidden = !local;
-    for (const key of ['loop', 'steady', 'local']) pressed(key, (p.demo || 'local') === key);
+    $('singleReport').hidden = showingBudget;
+    $('budgetPanel').hidden = !showingBudget;
+    $('save').hidden = showingBudget;
+    pressed('budgets', showingBudget);
+    for (const key of ['loop', 'steady', 'local'])
+      pressed(key, !showingBudget && (p.demo || 'local') === key);
+    if (showingBudget) {
+      budget.render();
+      return;
+    }
     for (const key of ['timeline', 'flame']) pressed(key, mode === key);
     set('provider', p.provider + ' / ' + (p.demo ? t('synthetic') : t('local')));
     set(
@@ -624,7 +639,15 @@ export function startViewer(initial, locales) {
     inspect();
   }
 
+  function openBudget(snapshot) {
+    stopRead();
+    showingBudget = true;
+    if (snapshot) budget.load(snapshot);
+    $('status').hidden = true;
+    render();
+  }
   function activate(profile) {
+    showingBudget = false;
     p = profile;
     $('diagnostics').open = profile.diagnostics.length > 0 && profile.diagnostics.length <= 3;
     activeLoop = 0;
@@ -647,10 +670,13 @@ export function startViewer(initial, locales) {
   }
 
   let stopRead = () => {};
-  function loadFile(file) {
-    if (!file) return;
+  function loadFiles(selection) {
+    const files = Array.from(selection);
+    if (!files.length) return;
     stopRead();
-    if (file.size > 128 * 1024 * 1024) return showStatus('largeFile');
+    if (files.length > selectionMax) return showStatus('fileCount');
+    if (files.reduce((sum, file) => sum + file.size, 0) > selectionBytes) return showStatus('largeFile');
+    const aggregate = files.length > 1 || showingBudget;
     showStatus('loading');
     // The reader runs in an isolated worker from this same offline file.
     const url = URL.createObjectURL(new Blob([$('program').textContent], { type: 'text/javascript' }));
@@ -665,29 +691,34 @@ export function startViewer(initial, locales) {
     try {
       worker = new Worker(url);
       timer = setTimeout(() => {
+        if (stopRead !== cancel) return;
         cancel();
         showStatus('timeout');
       }, 60000);
       worker.onerror = () => {
+        if (stopRead !== cancel) return;
         cancel();
         showStatus('readerError');
       };
       worker.onmessage = ({ data }) => {
+        if (stopRead !== cancel) return;
         cancel();
         if (data.error) return showStatus(data.error);
+        if (data.snapshot) return openBudget(data.snapshot);
         local = data.profile;
         activate(local);
       };
-      worker.postMessage(file);
+      worker.postMessage(aggregate ? files : files[0]);
     } catch {
       cancel();
       showStatus('readerError');
     }
   }
   language.onchange = render;
+  $('budgets').onclick = () => openBudget();
   $('open').onclick = () => $('file').click();
   $('file').onchange = (e) => {
-    loadFile(e.target.files[0]);
+    loadFiles(e.target.files);
     e.target.value = '';
   };
   $('save').onclick = () => saveCard(p);
@@ -749,7 +780,7 @@ export function startViewer(initial, locales) {
   window.addEventListener('drop', (e) => {
     e.preventDefault();
     $('drop').hidden = true;
-    loadFile(e.dataTransfer.files[0]);
+    loadFiles(e.dataTransfer.files);
   });
   window.addEventListener('resize', redraw);
   activate(initial);

@@ -1,0 +1,134 @@
+<section id="budget" aria-labelledby="paceTitle">
+  <div class="stage">
+    <div class="headline">
+      <h1 id="paceTitle"><b id="metricLead">Same tokens.</b> <span id="metricRatio">8× the pace.</span></h1>
+      <p id="metricDescription">Two synthetic Codex runs. 80k tokens in 40 minutes, then 80k more in 5.</p>
+    </div>
+    <div class="paceTransport">
+      <button id="pacePlay" type="button" aria-label="Replay both sessions">
+        <svg width="20" height="20" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+          <path id="paceGlyph" d="M5 2L18 10 5 18Z" />
+        </svg>
+      </button>
+      <div class="trackName">
+        <strong id="run">Run 2 of 2</strong>
+        <span id="elapsed">Minute 45 of 45</span>
+      </div>
+      <div class="basis" role="group" aria-label="Tokens to count">
+        <button id="basisTotal" aria-pressed="true" type="button">Total tokens</button>
+        <button id="basisFresh" aria-pressed="false" type="button">Fresh input</button>
+      </div>
+      <div class="count" id="paceCount">
+        <strong id="spent">160,000</strong><span id="cap">/ 150,000</span>
+      </div>
+    </div>
+    <div class="trajectory" id="trajectory">
+      <svg viewBox="0 0 900 180" preserveAspectRatio="none" aria-hidden="true" class="pacePlot">
+        <defs>
+          <pattern id="dotMatrix" x="0" y="0" width="7" height="7" patternUnits="userSpaceOnUse">
+            <circle cx="2" cy="2" r="1.25" fill="white" />
+          </pattern>
+          <mask id="tone"><rect x="0" y="0" width="900" height="180" fill="url(#dotMatrix)" /></mask>
+        </defs>
+        <path id="paceGhost" class="ghost" d="M0 180 L800 100 L900 20" />
+        <g id="slowRun">
+          <path class="tone" id="slowArea" mask="url(#tone)" />
+          <path class="stroke" id="slowLine" />
+        </g>
+        <g id="fastRun">
+          <path class="tone" id="fastArea" mask="url(#tone)" />
+          <path class="stroke" id="fastLine" />
+        </g>
+      </svg>
+      <div id="budgetRule" aria-hidden="true"><span id="budgetLabel">150k hourly budget</span></div>
+      <div class="restart" aria-hidden="true"><span>Restart</span></div>
+      <div id="paceNeedle" aria-hidden="true"></div>
+      <input
+        id="paceCursor"
+        aria-label="Replay by elapsed minute"
+        type="range"
+        min="0"
+        max="45"
+        value="45"
+        step="1"
+      />
+    </div>
+    <div class="times" aria-hidden="true">
+      <span>0 min</span><span>10</span><span>20</span><span>30</span><span>40</span><span>45</span>
+    </div>
+    <div class="signal">
+      <div class="readout">
+        <strong id="paceSignal" role="status">Hourly budget reached</strong>
+        <p id="paceEvidence">80,000 tokens in the last 5 minutes, up from a median of 10,000.</p>
+      </div>
+      <button id="jumpSpike" type="button">First spike <span aria-hidden="true">↗</span></button>
+    </div>
+    <div class="launch" id="runLocal">
+      <div class="launchIntro">
+        <h2>Try it locally</h2>
+        <p>Track Codex and Claude Code across restarts. Use your own limits for live sessions.</p>
+        <p class="requirements">
+          Node.js 20+ ·
+          <a href="https://github.com/lukiiiz22/where-did-my-tokens-go/blob/v{{VERSION}}/docs/long-runs.md"
+            >Long runs ↗</a
+          >
+        </p>
+      </div>
+      <div class="paceAction">
+        <div class="actionTop">
+          <div role="group" aria-label="Choose a terminal command">
+            <button type="button" id="sampleMode" aria-pressed="true">Replay sample</button>
+            <button type="button" id="liveMode" aria-pressed="false">Watch live</button>
+          </div>
+          <button
+            id="paceCopy"
+            type="button"
+            aria-label="Copy selected command"
+            aria-describedby="paceCommand"
+          >
+            <svg
+              width="15"
+              height="15"
+              viewBox="0 0 20 20"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.7"
+              aria-hidden="true"
+            >
+              <rect x="7" y="7" width="10.5" height="11" rx="1.5" />
+              <path d="M4.5 13H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h7a2 2 0 0 1 2 2v.5" />
+            </svg>
+            <span>Copy</span>
+          </button>
+        </div>
+        <code id="paceCommand">npx where-did-my-tokens-go watch --all --demo</code>
+        <div id="liveLimits" hidden>
+          <label for="limitHour"
+            >Last 60 min
+            <input
+              id="limitHour"
+              type="text"
+              maxlength="20"
+              autocomplete="off"
+              placeholder="e.g. 1m"
+              aria-describedby="limitsNote"
+            />
+          </label>
+          <label for="limitDay"
+            >Last 24 hours
+            <input
+              id="limitDay"
+              type="text"
+              maxlength="20"
+              autocomplete="off"
+              placeholder="e.g. 5m"
+              aria-describedby="limitsNote"
+            />
+          </label>
+          <p id="limitsNote" aria-live="polite">Optional token limits. These only change the command.</p>
+        </div>
+        <span id="paceStatus" role="status" aria-atomic="true"></span>
+      </div>
+    </div>
+  </div>
+</section>

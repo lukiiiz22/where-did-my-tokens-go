@@ -7,14 +7,11 @@ import type { Usage, Result, Counters, Mark, Profile, Quality, Provider, Tool } 
 import { limits, compareResults, sumUsage } from './metrics.js';
 import { createScanner } from './scan.js';
 import { Decompress } from './vendor/fzstd.js';
-import { selectUsage } from './accounting.js';
+import { counters, createSnapshotDecoder, selectUsage } from './accounting.js';
 
 type Fields = Record<string, unknown>;
 const object = (value: unknown): value is Fields =>
   value !== null && typeof value === 'object' && !Array.isArray(value);
-const valid = (value: unknown): value is number =>
-  typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
-const fields = ['fresh', 'read', 'write', 'out'] as const;
 const usableId = (id: unknown): id is string => typeof id === 'string' && id.length > 0;
 const toolTypes = new Map<string, Tool>([
   ['exec', 'Exec'],
@@ -37,17 +34,6 @@ const toolTypes = new Map<string, Tool>([
   ['Task', 'Agent'],
 ]);
 
-function counters(u: unknown, claude = false): Counters | null {
-  if (!object(u) || !valid(u.input_tokens) || !valid(u.output_tokens)) return null;
-  const read = (claude ? u.cache_read_input_tokens : u.cached_input_tokens) ?? 0;
-  const write = (claude ? u.cache_creation_input_tokens : u.cache_write_input_tokens) ?? 0;
-  if (!valid(read) || !valid(write)) return null;
-  const fresh = claude ? u.input_tokens : u.input_tokens - read - write;
-  const out = u.output_tokens; // reasoning is already part of output
-  if (![read, write, fresh, read + write + fresh + out].every(valid)) return null;
-  return { fresh, read, write, out };
-}
-
 export function createProfiler(onProject?: (cwd: string) => void, onProvider?: (name: Provider) => void) {
   const responses: Usage[] = [],
     snapshots: Usage[] = [];
@@ -65,9 +51,6 @@ export function createProfiler(onProject?: (cwd: string) => void, onProvider?: (
     segment = 0,
     retained = 0,
     resultCount = 0;
-  let last: Counters | null = null,
-    lastOnly: Counters | null = null,
-    hasStandaloneSnapshots = false;
   const quality: Quality = {
     malformed: 0,
     invalidUsage: 0,
@@ -79,6 +62,8 @@ export function createProfiler(onProject?: (cwd: string) => void, onProvider?: (
     duplicateResults: 0,
     omittedBaseline: 0,
   };
+
+  const snapshotsDecoder = createSnapshotDecoder(quality, record, () => boundary('reset'));
 
   function identify(name: Provider, id?: unknown) {
     if ((provider && name !== provider) || (session && usableId(id) && session !== id)) {
@@ -114,53 +99,6 @@ export function createProfiler(onProject?: (cwd: string) => void, onProvider?: (
     const event = { line, kind, ...usage };
     events.push(event);
     if (id) responseIds.set(id, event);
-  }
-
-  function legacy(info: unknown) {
-    if (!info) return; // empty rate limit ping
-    if (!object(info)) {
-      quality.invalidUsage++;
-      return;
-    }
-    const total = counters(info.total_token_usage);
-    const recent = counters(info.last_token_usage);
-    if (!total) {
-      if (!recent) {
-        quality.invalidUsage++;
-        return;
-      }
-      if (lastOnly && fields.every((k) => recent[k] === lastOnly?.[k])) {
-        quality.duplicateUsage++;
-        return;
-      }
-      hasStandaloneSnapshots = true;
-      record(recent, 'last');
-      lastOnly = recent;
-      last = null;
-      return;
-    }
-    const previous = last;
-    last = total;
-    lastOnly = null;
-    if (!previous) {
-      // A log may begin partway through an existing thread. Only include
-      // the first observation if we also have per-request evidence.
-      if (recent && fields.every((k) => recent[k] <= total[k])) record(recent, 'last');
-      else if (fields.some((k) => total[k] > 0)) quality.omittedBaseline++;
-      return;
-    }
-    const delta: Counters = { ...total };
-    for (const k of fields) delta[k] -= previous[k];
-    if (fields.some((k) => delta[k] < 0)) {
-      quality.resets++;
-      boundary('reset');
-      return;
-    }
-    if (fields.every((k) => delta[k] === 0)) {
-      quality.duplicateUsage++;
-      return;
-    }
-    record(delta, 'delta');
   }
 
   function toolStart(id: unknown, name: unknown, input: unknown) {
@@ -254,7 +192,7 @@ export function createProfiler(onProject?: (cwd: string) => void, onProvider?: (
     }
     if (row.type === 'event_msg' && p) {
       identify('Codex');
-      if (p.type === 'token_count') legacy(p.info);
+      if (p.type === 'token_count') snapshotsDecoder.push(p.info);
       if (p.type === 'user_message' || p.type === 'task_started') boundary('prompt');
     }
     if (row.type === 'response_item' && p) {
@@ -309,7 +247,12 @@ export function createProfiler(onProject?: (cwd: string) => void, onProvider?: (
 
   function state() {
     const snapshotQuality = { ...quality };
-    const { events, sources } = selectUsage(responses, snapshots, snapshotQuality, hasStandaloneSnapshots);
+    const { events, sources } = selectUsage(
+      responses,
+      snapshots,
+      snapshotQuality,
+      snapshotsDecoder.standalone,
+    );
     const windows = usageDiagnostics(events, marks);
     const priority = { alert: 0, review: 1, info: 2 };
     const diagnostics = [...checks.entries(), ...windows.rows]
@@ -380,6 +323,11 @@ export async function readObservation(chunks: Stream, options?: ReadOptions) {
 
 async function parseStream(chunks: Stream, { maxBytes = Infinity, onProject, onProvider }: ReadOptions = {}) {
   const profiler = createProfiler(onProject, onProvider);
+  await readLines(chunks, profiler.push, maxBytes);
+  return profiler;
+}
+
+export async function readLines(chunks: Stream, push: (text: string) => void, maxBytes: number) {
   const decoder = new TextDecoder('utf-8', { fatal: true });
   let rest = '',
     size = 0;
@@ -389,7 +337,7 @@ async function parseStream(chunks: Stream, { maxBytes = Infinity, onProject, onP
     const rows = (rest + decoder.decode(bytes, { stream: true })).split('\n');
     rest = rows.pop()!;
     if (rest.length > limits.lineChars) throw Error('A JSONL row exceeds 16 Mi characters.');
-    for (const row of rows) profiler.push(row);
+    for (const row of rows) push(row);
   }
   const header = new Uint8Array(4);
   let filled = 0,
@@ -419,6 +367,6 @@ async function parseStream(chunks: Stream, { maxBytes = Infinity, onProject, onP
   if (filled < 4) accept(header.subarray(0, filled));
   if (unpack) feed(new Uint8Array(), true);
   rest += decoder.decode();
-  if (rest) profiler.push(rest);
-  return profiler;
+  if (rest) push(rest);
+  return size;
 }

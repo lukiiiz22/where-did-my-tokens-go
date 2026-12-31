@@ -1,11 +1,20 @@
+import { projectLabel } from './project-label.js';
+import type { Stats } from 'node:fs';
 import { lstat, opendir } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { previewFile } from './files.js';
+import { hasCode, previewFile } from './files.js';
 import type { Observation, Provider } from './types.js';
 import { descriptions } from './diagnostics.js';
 
-type Candidate = { path: string; modified: number; size: number; identity: string; compressed: boolean };
+export type Candidate = {
+  path: string;
+  modified: number;
+  size: number;
+  identity: string;
+  fileId: string;
+  compressed: boolean;
+};
 type Summary = {
   project: string;
   provider?: Provider;
@@ -25,7 +34,9 @@ export type Selection = {
   latest?: boolean;
 };
 
-function roots(options: Selection) {
+type Search = Pick<Selection, 'root' | 'provider' | 'live'> & { thread?: string };
+
+function roots(options: Search) {
   if (options.root) return [resolve(options.root)];
   const dirs: string[] = [];
   if (options.provider !== 'Claude Code')
@@ -35,8 +46,25 @@ function roots(options: Selection) {
   return dirs;
 }
 
+export function fileIdentity(info: Stats) {
+  return [info.dev, info.ino, info.ctimeMs, info.size].join('/');
+}
+function candidate(path: string, info: Stats, compressed: boolean): Candidate {
+  return {
+    path,
+    compressed,
+    modified: info.mtimeMs,
+    size: info.size,
+    identity: fileIdentity(info),
+    fileId: info.dev + '/' + info.ino,
+  };
+}
+function newest(a: Candidate, b: Candidate) {
+  return b.modified - a.modified || a.path.localeCompare(b.path);
+}
+
 // Only inspect file metadata during traversal. Never follow a directory symlink.
-async function collect(options: Selection) {
+async function collect(options: Search, since = -Infinity, dirs?: Map<string, string>, signal?: AbortSignal) {
   const files: Candidate[] = [];
   let visited = 0,
     skipped = 0,
@@ -47,8 +75,12 @@ async function collect(options: Selection) {
       limited = true;
       return;
     }
-    if (!(await lstat(dir)).isDirectory()) return;
+    signal?.throwIfAborted();
+    const info = await lstat(dir);
+    if (!info.isDirectory()) return;
+    dirs?.set(dir, fileIdentity(info));
     for await (const entry of await opendir(dir)) {
+      signal?.throwIfAborted();
       if (++visited > maxEntries) {
         limited = true;
         break;
@@ -61,41 +93,84 @@ async function collect(options: Selection) {
           continue;
         }
         if (!entry.isFile() || !/\.(?:jsonl|ndjson)(?:\.zst)?$/i.test(entry.name)) continue;
+        if (options.thread) {
+          // An agent self-check must not open the latest log from a different thread.
+          const name = entry.name.toLowerCase().replace(/\.(?:jsonl|ndjson)(?:\.zst)?$/, '');
+          if (
+            name !== options.thread &&
+            !(name.startsWith('rollout-') && name.endsWith('-' + options.thread))
+          )
+            continue;
+        }
         const compressed = /\.zst$/i.test(entry.name);
         if (options.live && compressed) continue;
         const info = await lstat(path);
-        if (!info.isFile()) continue;
-        files.push({
-          path,
-          compressed,
-          modified: info.mtimeMs,
-          size: info.size,
-          identity: [info.dev, info.ino, info.ctimeMs, info.size].join('/'),
-        });
+        if (info.isFile() && info.mtimeMs >= since) files.push(candidate(path, info, compressed));
       } catch {
+        signal?.throwIfAborted();
         skipped++;
       }
     }
   }
+  let missing = 0;
   for (const root of roots(options)) {
     try {
       await walk(root, 0);
-    } catch {
+    } catch (error) {
+      signal?.throwIfAborted();
+      if (hasCode(error, 'ENOENT')) {
+        missing++;
+        dirs?.set(root, 'missing');
+      }
       skipped++;
     }
   }
-  files.sort((a, b) => b.modified - a.modified || a.path.localeCompare(b.path));
-  return { files, skipped, limited };
+  files.sort(newest);
+  return { files, skipped, limited, missing, visited };
 }
 
-function label(cwd: string) {
-  const last = cwd.split(/[\\/]/).filter(Boolean).at(-1) ?? '';
-  return (
-    last
-      .replace(/[^\p{L}\p{N}_. -]/gu, '_')
-      .slice(0, 40)
-      .trim() || '—'
-  );
+// Large histories should not cost a full directory walk on every idle poll.
+// New names change a parent directory, so they trigger an immediate rescan.
+// A cold file resumed in place is picked up by the next full pass.
+export function recentFiles(options: Search) {
+  type Scan = Awaited<ReturnType<typeof collect>>;
+  let cache: { scan: Scan; dirs: Map<string, string>; at: number } | undefined;
+  async function refresh(prior: NonNullable<typeof cache>, since: number, signal?: AbortSignal) {
+    for (const [path, identity] of prior.dirs) {
+      signal?.throwIfAborted();
+      try {
+        const dir = await lstat(path);
+        if (!dir.isDirectory() || fileIdentity(dir) !== identity) return;
+      } catch (error) {
+        if (identity !== 'missing' || !hasCode(error, 'ENOENT')) return;
+      }
+    }
+    const files: Candidate[] = [];
+    for (const file of prior.scan.files) {
+      signal?.throwIfAborted();
+      try {
+        const stat = await lstat(file.path);
+        if (!stat.isFile()) return;
+        if (stat.mtimeMs >= since) files.push(candidate(file.path, stat, file.compressed));
+      } catch {
+        return;
+      }
+    }
+    return { ...prior.scan, files: files.sort(newest) };
+  }
+  return async (since: number, signal?: AbortSignal) => {
+    if (cache && since >= cache.at && since - cache.at < 60000) {
+      const update = await refresh(cache, since, signal);
+      if (update) return update;
+    }
+    const dirs = new Map<string, string>();
+    const scan = await collect(options, since, dirs, signal);
+    cache =
+      scan.visited > 128 && !scan.limited && scan.skipped === scan.missing
+        ? { scan, dirs, at: since }
+        : undefined;
+    return scan;
+  };
 }
 
 function statusOf(profile: Observation) {
@@ -132,7 +207,7 @@ async function summarize(file: Candidate): Promise<Summary> {
         summary.provider = name;
       },
       onProject: (cwd) => {
-        summary.project = label(cwd);
+        summary.project = projectLabel(cwd);
       },
     });
     if (!profile.provider) return summary;

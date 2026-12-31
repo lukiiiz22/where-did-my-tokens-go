@@ -1,7 +1,7 @@
 {
   "name": "where-did-my-tokens-go",
-  "version": "0.3.2",
-  "description": "Profile Codex and Claude Code sessions locally. Find repeated tool output and inspect token usage.",
+  "version": "0.4.0",
+  "description": "Monitor Codex and Claude Code token usage across sessions. Set rolling budgets, catch rate spikes and inspect repeating tool output locally.",
   "type": "module",
   "bin": {
     "wdmtg": "bin/wdmtg.js"
@@ -14,6 +14,7 @@
     "viewer/locales",
     "README.md",
     "docs/method.md",
+    "docs/long-runs.md",
     "docs/preview.png"
   ],
   "engines": {
@@ -23,7 +24,8 @@
     "build": "tsc -p tsconfig.json && node scripts/build.mjs",
     "check": "tsc -p tsconfig.json --noEmit",
     "prepack": "npm run build",
-    "test": "npm run build && node --test",
+    "test": "npm run build && cd test && node --test",
+    "verify:budgets": "npm run build && node scripts/verify-budgets.mjs && node scripts/verify-rates.mjs",
     "pages": "node pages/build.js",
     "demo": "node bin/wdmtg.js --demo --html dist/wdmtg.html --force",
     "start": "node bin/wdmtg.js --demo"
@@ -32,6 +34,8 @@
     "codex",
     "claude-code",
     "tokens",
+    "token-usage",
+    "token-budget",
     "profiling",
     "local-first"
   ],

@@ -8,17 +8,17 @@
       http-equiv="Content-Security-Policy"
       content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'"
     />
-    <title>Where Did My Tokens Go? · Live loop detection</title>
+    <title>Where Did My Tokens Go? · Track token usage across restarts</title>
     <link rel="canonical" href="https://lukiiiz22.github.io/where-did-my-tokens-go/" />
     <meta
       name="description"
-      content="Replay a Codex session and see the first loop alert. Monitor Codex and Claude Code locally with one npx command."
+      content="Watch two Codex sessions use the same number of tokens at very different speeds. Set local budgets and spot repeated output in Codex and Claude Code."
     />
-    <meta property="og:title" content="Where Did My Tokens Go? · Is your agent stuck in a loop?" />
+    <meta property="og:title" content="Where Did My Tokens Go? · Same tokens. 8× the pace." />
     <meta property="og:type" content="website" />
     <meta
       property="og:description"
-      content="Watch a four-step loop emerge in a synthetic Codex session. Scrub through the results or replay them in your terminal."
+      content="Try a synthetic restart, switch to fresh input and follow the first spike across sessions."
     />
     <meta property="og:url" content="https://lukiiiz22.github.io/where-did-my-tokens-go/" />
     <meta property="og:image" content="https://lukiiiz22.github.io/where-did-my-tokens-go/preview.png" />
@@ -26,7 +26,7 @@
     <meta property="og:image:height" content="640" />
     <meta
       property="og:image:alt"
-      content="A synthetic Codex replay highlights the first loop alert at result 24."
+      content="Synthetic Codex replay with two 80,000-token runs, one in 40 minutes and one in 5."
     />
     <meta name="twitter:card" content="summary_large_image" />
     <link rel="icon" href="data:," />
@@ -538,6 +538,7 @@
           ><span>WhereDidMy<b>TokensGo?</b></span></a
         >
         <nav class="navlinks">
+          <a href="#replay" class="loopLink">Loop demo ↓</a>
           <a href="#compare" class="compareLink">Compare traces ↓</a>
           <a href="https://github.com/lukiiiz22/where-did-my-tokens-go">GitHub ↗</a
           ><a
@@ -549,10 +550,11 @@
       </div>
     </header>
     <main>
+      <!-- PACE_SECTION -->
       <section id="replay" aria-labelledby="title">
         <div class="stage">
           <div class="headline">
-            <h1 id="title">Is your agent stuck <span>in a loop?</span></h1>
+            <h2 id="title">Is your agent stuck <span>in a loop?</span></h2>
             <p>Watch Codex and Claude Code sessions locally. Catch repeated tool output as it happens.</p>
           </div>
           <div class="transport">

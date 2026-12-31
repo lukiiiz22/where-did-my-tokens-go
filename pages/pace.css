@@ -1,0 +1,635 @@
+#budget {
+  --signal: var(--mint);
+  background: #0d1318;
+  border-bottom: 1px solid var(--line);
+}
+#budget.urgent {
+  --signal: var(--gold);
+}
+#budget .headline h1 {
+  font-weight: 665;
+  letter-spacing: -0.045em;
+}
+#budget .headline span {
+  color: var(--gold);
+}
+#budget .headline p {
+  max-width: 900px;
+}
+#title {
+  line-height: 1.1;
+  font-size: clamp(32px, 4vw, 52px);
+  text-wrap: balance;
+}
+.paceTransport,
+.basis,
+.actionTop,
+#paceCopy {
+  display: flex;
+  align-items: center;
+}
+.paceTransport {
+  gap: 14px;
+}
+#pacePlay {
+  display: grid;
+  place-items: center;
+  color: #0d1816;
+  background: var(--mint);
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  transition: transform 0.18s;
+}
+#pacePlay:hover {
+  background: #a7ffdb;
+  transform: scale(1.06);
+}
+#elapsed,
+.times,
+#budgetRule,
+.restart {
+  font: 13px/1.4 var(--mono);
+  color: var(--dim);
+}
+.basis {
+  margin-left: auto;
+  border: 1px solid #39474f;
+  border-radius: 8px;
+  padding: 3px;
+  font-size: 14px;
+  background: #0a1014;
+}
+.basis button {
+  font-weight: 550;
+  padding: 8px 15px;
+  border-radius: 5px;
+  color: var(--dim);
+}
+.basis button[aria-pressed='true'] {
+  background: #223c38;
+  color: var(--mint);
+}
+.basis button:hover {
+  color: var(--mint);
+}
+#paceCount {
+  min-width: 208px;
+  justify-content: flex-end;
+}
+#paceCount span {
+  font-size: 15px;
+}
+.trajectory {
+  position: relative;
+  height: clamp(160px, 27vh, 315px);
+  margin: 24px 5px 0;
+  color: var(--mint);
+  border-bottom: 1px solid #495960;
+  background: repeating-linear-gradient(to top, transparent 0 calc(25% - 1px), #23333b85 calc(25% - 1px) 25%);
+}
+.pacePlot {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  animation: ink 610ms ease-out both;
+}
+@keyframes ink {
+  from {
+    clip-path: inset(-5px 100% -5px -5px);
+  }
+  to {
+    clip-path: inset(-5px);
+  }
+}
+.pacePlot .stroke,
+.ghost {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+.ghost {
+  stroke-width: 1.6;
+  stroke: #4d676f;
+  stroke-dasharray: 5 6;
+}
+.pacePlot .tone {
+  fill: currentColor;
+  opacity: 0.47;
+}
+#fastRun,
+.second #paceNeedle {
+  color: var(--gold);
+}
+#budgetRule {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 16.6667%;
+  border-top: 1px dashed #886143;
+  color: var(--gold);
+}
+#budgetRule span {
+  position: absolute;
+  top: -25px;
+  left: 0;
+}
+.restart {
+  position: absolute;
+  inset-block: 0 0;
+  left: 88.88889%;
+  border-left: 1px dashed #658086;
+}
+.restart span {
+  position: absolute;
+  top: 35%;
+  right: 12px;
+  background: #0d1318;
+  padding: 1px 3px;
+}
+#paceNeedle {
+  position: absolute;
+  left: var(--needle);
+  top: var(--y);
+  bottom: 0;
+  width: 1px;
+  background: currentColor;
+}
+#paceNeedle::after {
+  content: '';
+  position: absolute;
+  top: -6px;
+  left: -5px;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: currentColor;
+  box-shadow:
+    0 0 0 6px #0d1318,
+    0 0 0 7px currentColor;
+}
+#paceCursor {
+  position: absolute;
+  appearance: none;
+  inset: 0;
+  margin: 0 -5px;
+  width: calc(100% + 10px);
+  height: 100%;
+  opacity: 0;
+  cursor: ew-resize;
+}
+#paceCursor::-webkit-slider-thumb {
+  appearance: none;
+  width: 10px;
+  height: 44px;
+}
+#paceCursor::-moz-range-thumb {
+  width: 10px;
+  height: 44px;
+}
+.trajectory:has(:focus-visible) {
+  outline: 2px solid var(--mint);
+  outline-offset: 8px;
+}
+.times {
+  position: relative;
+  margin: 10px 5px 0;
+  height: 18px;
+}
+.times span {
+  position: absolute;
+  transform: translateX(-50%);
+}
+.times span:first-child {
+  left: 0;
+  transform: none;
+}
+.times span:nth-child(2) {
+  left: 22.2222%;
+}
+.times span:nth-child(3) {
+  left: 44.4444%;
+}
+.times span:nth-child(4) {
+  left: 66.6667%;
+}
+.times span:nth-child(5) {
+  left: 88.8889%;
+}
+.times span:last-child {
+  right: 0;
+  transform: translateX(50%);
+}
+#jumpSpike {
+  border: 1px solid #43535c;
+  border-radius: 7px;
+  color: var(--fg);
+  min-height: 44px;
+  min-width: 122px;
+  padding: 7px 14px;
+  font-weight: 550;
+  font-size: 14px;
+}
+#jumpSpike:hover {
+  color: var(--gold);
+  border-color: var(--gold);
+}
+.paceAction {
+  position: relative;
+  width: min(66%, 710px);
+  background: #080e12;
+  border: 1px solid #324048;
+  border-radius: 9px;
+  font-size: 14px;
+}
+.actionTop {
+  padding: 5px 6px 5px 13px;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--line);
+}
+.actionTop button {
+  font-weight: 550;
+  min-height: 38px;
+}
+.actionTop button[aria-pressed] {
+  color: var(--dim);
+  margin-right: 15px;
+}
+.actionTop button[aria-pressed='true'] {
+  color: var(--mint);
+}
+.actionTop button[aria-pressed='true']::before {
+  content: '';
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  vertical-align: middle;
+  margin-right: 6px;
+}
+.actionTop button:hover {
+  color: var(--mint);
+}
+#paceCopy {
+  gap: 6px;
+  justify-content: center;
+  min-width: 91px;
+  border-radius: 5px;
+  color: #091a14;
+  background: var(--mint);
+  transition: background-color 0.2s;
+}
+#paceCopy:hover {
+  background: #b2fbe6;
+}
+#paceCopy.copied {
+  background: #193834;
+  color: var(--mint);
+}
+#paceCommand {
+  display: block;
+  text-wrap: balance;
+  padding: 14px;
+  min-height: 50px;
+  user-select: all;
+  color: #dce6e9;
+  font: 14px/1.5 var(--mono);
+}
+#paceCommand span {
+  white-space: nowrap;
+}
+#paceStatus {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  color: var(--mint);
+  font-size: 13px;
+  scroll-margin: 10px;
+}
+#paceStatus:not(.manual) {
+  width: 1px;
+  height: 1px;
+  clip-path: inset(100%);
+  overflow: hidden;
+}
+@media (max-width: 960px) {
+  .paceAction {
+    width: 100%;
+  }
+  #paceCount {
+    min-width: auto;
+  }
+  .trajectory {
+    height: clamp(140px, 23vh, 245px);
+  }
+  .navlinks .compareLink {
+    display: none;
+  }
+}
+@media (max-width: 760px) {
+  #pacePlay {
+    width: 40px;
+    height: 40px;
+  }
+  .paceTransport {
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .basis {
+    margin: 0 auto;
+    order: 3;
+    flex-basis: 100%;
+    padding: 2px;
+    font-size: 13px;
+  }
+  .basis button {
+    flex: 1;
+    padding: 8px 4px;
+  }
+  #paceCount span {
+    font-size: 12px;
+  }
+  #budgetRule,
+  .restart,
+  .times {
+    font-size: 11px;
+  }
+  #paceCommand {
+    font-size: 13px;
+    padding: 12px;
+  }
+  .trajectory {
+    margin-top: 18px;
+    height: clamp(126px, 19vh, 210px);
+  }
+  .actionTop button {
+    min-height: 42px;
+  }
+}
+@media (max-width: 570px) {
+  .navlinks .loopLink {
+    display: none;
+  }
+  #budget .headline {
+    margin-bottom: 17px;
+  }
+  #budget .headline h1 {
+    max-width: 10em;
+  }
+  #budget .headline p {
+    font-size: 14px;
+    line-height: 1.45;
+  }
+  #jumpSpike {
+    min-width: 103px;
+    font-size: 12px;
+    padding: 6px 8px;
+  }
+  #budget .launchIntro p:not(.requirements) {
+    display: none;
+  }
+  .paceAction {
+    font-size: 13px;
+  }
+  .actionTop {
+    padding: 4px 5px 4px 10px;
+  }
+  .actionTop button[aria-pressed] {
+    margin-right: 10px;
+  }
+  #paceCopy {
+    min-width: 78px;
+    min-height: 40px;
+  }
+  #paceCommand {
+    font-size: 12px;
+    padding: 9px 10px;
+    min-height: 55px;
+  }
+  .restart span {
+    right: 5px;
+  }
+}
+@media (max-width: 380px) {
+  .paceAction {
+    font-size: 12px;
+  }
+  #paceCopy {
+    min-width: 67px;
+  }
+  .actionTop button[aria-pressed] {
+    margin-right: 5px;
+  }
+  #pacePlay {
+    width: 34px;
+    height: 34px;
+  }
+  .times {
+    margin-top: 6px;
+  }
+}
+@media (max-height: 770px) {
+  .trajectory {
+    height: clamp(110px, 22vh, 180px);
+  }
+  #budget .headline {
+    margin-bottom: 18px;
+  }
+  #budget .signal {
+    margin-block: 14px;
+  }
+}
+@media (max-height: 740px) and (max-width: 760px) {
+  .trajectory {
+    height: clamp(90px, 16vh, 128px);
+  }
+  #budget .signal {
+    margin-block: 10px;
+  }
+  #budget .readout p {
+    min-height: 2.7em;
+    line-height: 1.35;
+  }
+  #budget .headline p {
+    font-size: 13px;
+  }
+  #budgetRule span {
+    top: -21px;
+  }
+}
+#metricLead {
+  font-weight: inherit;
+}
+#metricRatio {
+  margin-left: 0.06em;
+}
+#budget.fresh .headline span,
+#budget.fresh #fastRun,
+#budget.fresh #paceNeedle {
+  color: var(--mint);
+}
+#title {
+  margin-inline: auto;
+}
+@media (min-width: 961px) {
+  #budget .stage {
+    padding-block: clamp(20px, 4vh, 50px) clamp(22px, 3vh, 36px);
+  }
+}
+@media (max-width: 960px) {
+  #budget .stage {
+    padding-block: 24px 30px;
+  }
+  #budget .headline {
+    margin-bottom: 20px;
+  }
+  #budget .launchIntro p:not(.requirements) {
+    display: none;
+  }
+  #budget .signal {
+    margin-block: 16px;
+  }
+}
+@media (max-width: 760px) {
+  #budget .stage {
+    padding-block: 20px 30px;
+  }
+  #budget .launch {
+    padding-top: 13px;
+  }
+  #budget .headline p {
+    font-size: 14px;
+  }
+  #budget .readout p {
+    min-height: 2.65em;
+    line-height: 1.3;
+  }
+}
+@media (max-width: 570px) and (max-height: 740px) {
+  #budget .stage {
+    padding-block: 14px 18px;
+  }
+  #budget .signal {
+    margin-block: 9px;
+  }
+  #budget .headline {
+    margin-bottom: 12px;
+  }
+  #budget .headline p {
+    font-size: 13px;
+    margin-top: 6px;
+  }
+  #budget .launch {
+    padding-top: 9px;
+    gap: 5px;
+  }
+}
+@media (max-width: 420px) and (max-height: 695px) {
+  #budget .launchIntro {
+    display: none;
+  }
+  #budget .launch {
+    border: none;
+    padding: 0;
+  }
+  #budget .headline h1 {
+    font-size: 29px;
+  }
+  .paceTransport {
+    gap: 6px;
+  }
+  #budget #jumpSpike {
+    min-height: 38px;
+  }
+}
+@media (max-height: 610px) and (max-width: 420px) {
+  #budget .stage {
+    padding-block: 10px;
+  }
+  #budget .headline h1 {
+    max-width: none;
+    font-size: clamp(18px, 7.7vw, 28px);
+    letter-spacing: -0.05em;
+  }
+  #budget .headline p {
+    font-size: 12px;
+  }
+  #budget .readout p {
+    font-size: 12px;
+  }
+  #budget .signal {
+    margin-block: 6px;
+  }
+  .trajectory {
+    margin-top: 16px;
+    height: 88px;
+  }
+  #elapsed {
+    font-size: 11px;
+  }
+}
+#liveLimits {
+  display: flex;
+  align-items: center;
+  padding: 10px 14px 14px;
+  flex-wrap: wrap;
+  border-top: 1px solid var(--line);
+  gap: 8px 16px;
+}
+#liveLimits label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 500;
+  color: var(--dim);
+}
+#liveLimits input {
+  max-width: 130px;
+  padding: 7px 9px;
+  font: 14px/1.4 var(--mono);
+  color: var(--fg);
+  background: #121b21;
+  border: 1px solid #3f5059;
+  border-radius: 5px;
+  cursor: text;
+}
+#liveLimits input[aria-invalid='true'] {
+  border-color: var(--gold);
+}
+#limitsNote {
+  width: 100%;
+  margin: 0;
+  font-size: 13px;
+}
+#liveLimits:has([aria-invalid='true']) #limitsNote {
+  color: var(--gold);
+}
+#paceCopy:disabled {
+  background: #46525a;
+  color: var(--fg);
+  cursor: default;
+}
+@media (max-width: 570px) {
+  #liveLimits {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    padding: 11px;
+    gap: 8px;
+  }
+  #liveLimits label {
+    display: grid;
+    gap: 4px;
+  }
+  #liveLimits input {
+    width: 100%;
+    font-size: 16px;
+  }
+  #limitsNote {
+    grid-column: 1/-1;
+  }
+}

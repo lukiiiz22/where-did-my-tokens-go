@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict';
+import { fileURLToPath } from 'node:url';
+import { build } from 'esbuild';
 import { readFile, mkdir, copyFile, writeFile } from 'node:fs/promises';
 import { demoCommand, sessionCommands } from '../lib/commands.js';
+import { reporter } from '../lib/usage.js';
+import { usageDemo } from '../lib/usage-demo.js';
 import { demoRows } from '../lib/demo.js';
 import { createProfiler } from '../lib/profile.js';
 import { notifier } from '../lib/watch.js';
@@ -62,10 +66,42 @@ function replay(rows) {
   return { totals, alert: alerts[0] };
 }
 
+// Every slider stop is computed by the same code that drives watch --all.
+function pace(basis) {
+  const report = reporter({ basis, day: 'rolling', spike: 3 }, true);
+  const frames = Array.from({ length: 46 }, (_, minute) => {
+    const data = usageDemo(minute);
+    const { hour, day, rate } = report(data, data.now);
+    return {
+      tokens: hour[basis],
+      day: day[basis],
+      state: hour.budget.state,
+      status: rate.status,
+      recent: rate.recent,
+      median: rate.median,
+      multiple: rate.multiple,
+    };
+  });
+  const firstSpike = frames.findIndex((f) => f.status === 'spike');
+  assert.equal(firstSpike, basis === 'total' ? 43 : -1);
+  assert.equal(frames[45].multiple, basis === 'total' ? 8 : 2);
+  assert.equal(frames[40].tokens, basis === 'total' ? 80000 : 16000);
+  assert.equal(frames[45].tokens, basis === 'total' ? 160000 : 20000);
+  const final = usageDemo(45);
+  const { hour, day } = report(final, final.now);
+  return {
+    firstSpike,
+    frames,
+    hourly: hour.budget.limit,
+    daily: day.budget.limit,
+  };
+}
+
 const data = {
   shuffled: sample(shuffled, 4, 119),
   periodic: sample(original, 31, 41),
   replay: replay(original),
+  pace: { total: pace('total'), fresh: pace('fresh') },
 };
 assert.equal(data.shuffled.loops.length, 0);
 assert.deepEqual(
@@ -76,8 +112,18 @@ const read = (name) => readFile(new URL(name, import.meta.url), 'utf8');
 const { version } = JSON.parse(await read('../package.json'));
 const note = await read('example.md');
 assert.doesNotMatch(note, /<\/script/i);
-const styles = await read('replay.css');
-const script = await read('replay.js');
+const styles = (await read('replay.css')) + '\n' + (await read('pace.css'));
+const paceScript = await build({
+  absWorkingDir: fileURLToPath(new URL('../', import.meta.url)),
+  entryPoints: ['pages/pace.js'],
+  bundle: true,
+  format: 'iife',
+  target: 'es2022',
+  write: false,
+  charset: 'utf8',
+});
+const script = (await read('replay.js')) + '\n' + paceScript.outputFiles[0].text;
+const hero = await read('pace.html');
 assert.doesNotMatch(script, /<\/script/i);
 
 // Render the commands as selectable text even when the Clipboard API is unavailable.
@@ -99,6 +145,7 @@ function commandRow({ id, label, command }) {
 }
 
 const html = (await read('index.html'))
+  .replace('<!-- PACE_SECTION -->', () => hero)
   .replace('<!-- COMMAND_ROWS -->', () => [demoCommand, ...sessionCommands].map(commandRow).join('\n'))
   .replace('/* REPLAY_STYLES */', () => styles)
   .replace('/* REPLAY_SCRIPT */', () => script)

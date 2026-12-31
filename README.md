@@ -1,10 +1,49 @@
 # Where Did My Tokens Go?
 
-**Is your coding agent stuck in a loop?** Watch Codex and Claude Code sessions in real time. When tool output starts repeating, see the first two results worth comparing and how many tokens the session has used so far. Analysis runs locally, with no API key or uploads.
+See how fast **Codex** and **Claude Code** use tokens across sessions. Set rolling budgets, spot sudden increases and inspect repeated tool output. All analysis runs locally. No API keys or uploads.
 
-[**Try the interactive replay**](https://lukiiiz22.github.io/where-did-my-tokens-go/) · [Watch your own session](#watch-your-own-session) · [Download the offline viewer](https://github.com/lukiiiz22/where-did-my-tokens-go/releases/latest/download/wdmtg.html)
+[**Try the interactive replay**](https://lukiiiz22.github.io/where-did-my-tokens-go/) · [Watch your own session](#watch-your-own-session) · [Long-running agents](docs/long-runs.md) · [Offline HTML viewer](https://github.com/lukiiiz22/where-did-my-tokens-go/releases/latest/download/wdmtg.html)
 
-Run this synthetic demo with Node.js 20 or newer. It reads no session files.
+Try a synthetic restart with Node.js 20 or newer. This command reads no session files.
+
+```sh
+npx where-did-my-tokens-go watch --all --demo
+```
+
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/pace.png">
+  <img src="docs/pace.gif" alt="Two synthetic Codex runs each use 80,000 tokens. The second runs in 5 minutes instead of 40. The rate alert fires at minute 43 and the hourly budget is crossed at minute 45.">
+</picture>
+
+**Same 80,000 tokens per run, 8× the pace.** The first run takes 40 minutes. The second takes 5. The two sessions together cross a 150,000-token hourly budget. Switch to **Fresh input** in the replay and the increase is only 2×. Cache reads explain much of the difference.
+
+## Monitor long runs
+
+Get a snapshot of the last hour and the last 24 hours across local sessions.
+
+```sh
+npx where-did-my-tokens-go usage
+```
+
+Keep one monitor open across agent restarts. Replace the example budgets with your own token counts. Press **D** for the top sessions and local project names, or **Q** to quit.
+
+```sh
+npx where-did-my-tokens-go watch --all --hourly 1m --daily 5m
+```
+
+| What you want to know | What to use |
+| --- | --- |
+| How much new input did the agent send? | Add `--basis fresh` to measure budgets and rate changes on fresh input alone. The default includes cache reads, writes and output. |
+| What has this Codex thread used? | Run `npx where-did-my-tokens-go usage --current` **inside a local Codex shell**. See open-turn age, recent compactions and usage since the recorded start, capped at 24 hours. |
+| Can my wrapper launch another run? | Use `usage --check --hourly 1m --daily 5m`. Exit 2 means a budget was reached. Exit 3 means there was insufficient evidence to clear the check. |
+| How can I watch overnight? | Add `--alerts-only --json` to `watch --all` for changes in alert state, or `--bell` for a terminal bell. |
+| How can I narrow the scope? | Add `--provider codex`, `--provider claude`, `--filter project` or `--root DIR`. |
+
+Limits are advisory. Your agent keeps running unless your own wrapper decides otherwise. The monitor uses time-stamped records and reports coverage gaps. Token counts cannot establish cost, remaining plan quota or whether the agent made progress.
+
+[Read the long-run guide](docs/long-runs.md) for a wrapper example, calendar days, rate thresholds and the limits of local logs. From a clone of this repository, run `npm ci --ignore-scripts && npm run build` and use `node bin/wdmtg.js` in place of `npx where-did-my-tokens-go`. To try the published package from a clone, use `npx where-did-my-tokens-go@latest`.
+
+## Inspect a possible loop
 
 ```sh
 npx where-did-my-tokens-go watch --demo
@@ -18,8 +57,6 @@ When the demo finishes, the terminal shows a command for each provider. You can 
 </picture>
 
 **The pattern starts at #13. The first alert arrives at #24.** By then the agent has completed three passes through a four-step sequence. The same run continues to #48 without another alert. This v0.3.0 recording pauses briefly at the first alert and the end.
-
-Running from a clone of this repository? Use `npx where-did-my-tokens-go@latest watch --demo` to load the published package. Without a version, `npx` may look for the executable in the checkout.
 
 ## Watch your own session
 
@@ -59,7 +96,10 @@ Press **D** for details, **I** to dismiss an alert or **Q** to quit. Check cover
 
 [Compare two synthetic sessions](https://lukiiiz22.github.io/where-did-my-tokens-go/#compare) with identical token counts and the same tool results in a different order. Can you spot the four-step loop?
 
-For your own trace, [download the standalone HTML file](https://github.com/lukiiiz22/where-did-my-tokens-go/releases/latest/download/wdmtg.html), open it in a browser and choose **Open JSONL**. The viewer accepts a single `.jsonl` or `.jsonl.zst` session. It opens in English and can switch to Simplified Chinese offline.
+[Download the standalone HTML viewer](https://github.com/lukiiiz22/where-did-my-tokens-go/releases/latest/download/wdmtg.html) and open it in your browser. It starts in English and can switch to Simplified Chinese offline.
+
+- Choose **Open JSONL** to inspect one session, including a `.jsonl.zst` archive.
+- Choose **Budgets** for a synthetic restart or drop multiple files to check their combined usage. Compare **Total tokens** with **Fresh input** and set optional limits. Reopen files to refresh the snapshot.
 
 ![The offline viewer shows cache reads, input and output tokens alongside a matrix of repeated results.](docs/preview.png)
 
@@ -83,7 +123,7 @@ To run a specific build from GitHub, copy the link to its `.tgz` archive from [R
 
 **Discovery** reads recent files under `$CODEX_HOME/sessions` and `$CLAUDE_CONFIG_DIR/projects`, defaulting to `~/.codex/sessions` and `~/.claude/projects`. Use `--root DIR` to restrict discovery to a directory of your choice. Sorting and filtering apply to a recent window. See [discovery limits](docs/method.md#discovery-and-live-monitoring).
 
-**Watch** follows one plain UTF-8 JSONL file. It counts a row when its newline arrives. `watch --latest` chooses a file once and stays on that path. Use a report for compressed files and for a final row without a newline. `watch --json` writes newline-delimited snapshots. A single report with `--json` writes one JSON object.
+**Single-session watch** follows one plain UTF-8 JSONL file. It counts a row when its newline arrives. `watch --latest` chooses a file once and stays on that path. Use a report for compressed files and for a final row without a newline. `watch --json` writes newline-delimited snapshots. A single report with `--json` writes one JSON object.
 
 ## Read the evidence
 
@@ -103,10 +143,10 @@ The sample is synthetic. Real transcripts can omit events, include inherited his
 ## Privacy and scope
 
 - The downloaded HTML works offline. The CLI has no runtime dependencies to install separately. `npx` downloads the package when needed. Analysis stays on your machine.
-- A file report or demo skips discovery. The picker and text listings show local project names and modification times. Avoid sharing terminal screenshots with private details. No session index is written to disk.
+- A file report or demo skips discovery. `usage` and `watch --all` explicitly request a multi-file scan. The picker and text listings show local project names and modification times. Pressing **D** in a multi-session monitor can also display project names. Avoid sharing terminal screenshots with private details. No session index is written to disk.
 - HTML, JSON, Markdown and PNG exports omit raw prompts, tool arguments, returned text, arbitrary tool names, account identifiers and source paths. Summaries still reveal patterns, counts and line positions. Review before sharing.
-- The scanner checks the full sequence of accepted results. The overlap matrix and its percentage cover up to the last 128 results. Earlier matches keep their source line numbers.
-- The browser accepts up to 128 MiB both on disk and after decompression. Use the streaming CLI for larger sessions.
+- The single-session scanner checks the full sequence of accepted results. The overlap matrix and its percentage cover up to the last 128 results. Earlier matches keep their source line numbers.
+- The browser accepts up to 64 selected files and 128 MiB combined, on disk and after decompression. Use the streaming CLI for larger sessions.
 - This is an early preview. Check the [counting rules and limitations](docs/method.md) when comparing against another tool.
 
 ## Contribute
@@ -116,12 +156,13 @@ The core and CLI use strict TypeScript. The browser worker and CLI share the sam
 ```sh
 npm ci --ignore-scripts
 npm test
+npm run verify:budgets
 npm run demo
 npm run pages
 node bin/wdmtg.js watch --demo
 ```
 
-`npm test` builds the CLI and viewer before running the tests. `npm run demo` creates `dist/wdmtg.html` and `npm run pages` builds the synthetic comparison in `dist/pages/`.
+`npm test` builds the CLI and viewer before running the tests. `npm run verify:budgets` checks seven simulated days against an independent reference, including restarts and a 25-hour day. It also runs [3,600 synthetic rate scenarios](docs/long-runs.md#validate-the-detector). `npm run demo` creates `dist/wdmtg.html` and `npm run pages` builds the synthetic comparison in `dist/pages/`.
 
 For a mismatch, share a **minimal synthetic example**, the tool version, expected result and observed result. Keep real session files and private details out of issues and pull requests.
 

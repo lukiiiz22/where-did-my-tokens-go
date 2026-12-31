@@ -1,3 +1,13 @@
+function observePlayer(section, pause) {
+  if (!('IntersectionObserver' in window)) return;
+  new IntersectionObserver(
+    ([entry]) => {
+      if (entry.intersectionRatio < 0.1) pause();
+    },
+    { threshold: 0.1 },
+  ).observe(section);
+}
+
 function initReplay(replay, steps) {
   const { totals, alert } = replay;
   const count = steps.length;
@@ -109,63 +119,69 @@ function initReplay(replay, steps) {
   motion.addEventListener('change', () => {
     if (motion.matches) pause();
   });
-  if (motion.matches || ['#compare', '#terminal'].includes(window.location.hash) || document.hidden)
-    seek(alert.result);
+  observePlayer(byId('timeline'), pause);
+  if (motion.matches || window.location.hash !== '#replay' || document.hidden) seek(alert.result);
   else {
     render(1);
     start();
   }
 }
 
-function initCommands() {
-  const status = byId('copyStatus');
-  const rows = document.querySelectorAll('.command');
-  let preview = rows[0];
-  preview.classList.add('active');
+function commandFeedback(status) {
   let reset;
   let request = 0;
-
-  function clearFeedback() {
+  let last;
+  function clear() {
+    request++;
     clearTimeout(reset);
-    const button = preview.querySelector('button');
-    button.querySelector('span').textContent = 'Copy';
-    button.classList.remove('copied');
+    if (last) {
+      last.querySelector('span').textContent = 'Copy';
+      last.classList.remove('copied');
+    }
     status.textContent = '';
     status.classList.remove('manual');
   }
+  async function write(button, code, label) {
+    clear();
+    last = button;
+    const current = request;
+    try {
+      await navigator.clipboard.writeText(code.textContent);
+      if (current !== request) return;
+      button.querySelector('span').textContent = 'Copied';
+      button.classList.add('copied');
+      status.textContent = label + ' command copied.';
+      reset = setTimeout(clear, 3500);
+    } catch {
+      if (current !== request) return;
+      const selection = window.getSelection?.();
+      const range = document.createRange();
+      range.selectNodeContents(code);
+      selection?.removeAllRanges();
+      selection?.addRange(range);
+      status.textContent =
+        selection?.toString() === code.textContent
+          ? label + ' command selected. Copy it manually.'
+          : 'Select and copy the ' + label + ' command manually.';
+      status.classList.add('manual');
+      status.scrollIntoView({ block: 'nearest' });
+    }
+  }
+  return { clear, write };
+}
 
+function initCommands() {
+  const copy = commandFeedback(byId('copyStatus'));
+  const rows = document.querySelectorAll('.command');
+  let preview = rows[0];
+  preview.classList.add('active');
   for (const row of rows) {
     const button = row.querySelector('button');
-    const command = row.querySelector('code');
-    const label = row.querySelector('strong').textContent;
-    button.onclick = async () => {
-      const current = ++request;
-      clearFeedback();
+    button.onclick = () => {
       preview.classList.remove('active');
       preview = row;
       preview.classList.add('active');
-      try {
-        await navigator.clipboard.writeText(command.textContent);
-        if (current !== request) return;
-        button.querySelector('span').textContent = 'Copied';
-        button.classList.add('copied');
-        status.textContent = label + ' command copied.';
-      } catch {
-        if (current !== request) return;
-        const range = document.createRange();
-        range.selectNodeContents(command);
-        const selection = getSelection();
-        selection?.removeAllRanges();
-        selection?.addRange(range);
-        status.textContent =
-          selection?.toString() === command.textContent
-            ? label + ' command selected. Copy it manually.'
-            : 'Select and copy the ' + label + ' command manually.';
-        status.classList.add('manual');
-        status.scrollIntoView({ block: 'nearest' });
-        return;
-      }
-      reset = setTimeout(clearFeedback, 3500);
+      return copy.write(button, row.querySelector('code'), row.querySelector('strong').textContent);
     };
   }
 }

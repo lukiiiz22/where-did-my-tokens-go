@@ -1,4 +1,6 @@
 import { describeCheck, coverageSummary } from './coverage.js';
+import { tokenLimit } from './commands.js';
+import { runUsage } from './usage-terminal.js';
 import { analyzeFile } from './files.js';
 import { sessionIndex, type Selection } from './discovery.js';
 import { list, pick, monitor, showSessionCommands } from './terminal.js';
@@ -16,6 +18,12 @@ const help = `Where Did My Tokens Go?   ·   wdmtg
 
   wdmtg                            Choose a local session or try a live demo
   wdmtg list                       List recent Codex and Claude Code sessions
+  wdmtg usage                      Summarize recent usage across sessions
+  wdmtg usage --current            Inspect this local Codex thread from its shell
+  wdmtg watch --current            Follow this thread and its open turn
+  wdmtg usage --demo               Try two synthetic runs at different speeds
+  wdmtg watch --all                Follow current and new sessions together
+  wdmtg watch --all --demo         Replay a synthetic restart and rate spike
   wdmtg --latest                   Inspect the most recent matching session
   wdmtg session.jsonl              Inspect a single transcript
   wdmtg watch [FILE]               Follow a plain JSONL file, or choose one
@@ -24,6 +32,17 @@ const help = `Where Did My Tokens Go?   ·   wdmtg
   wdmtg --demo [loop|steady]       Run a synthetic report
   wdmtg - --json                   Read JSONL or Zstandard from stdin
 
+Budget options (usage, watch --all or watch --current)
+  --hourly N              Rolling 60-minute token budget, e.g. 500k
+  --daily N               Daily token budget, e.g. 2m (rolling 24h by default)
+  --day MODE              rolling, local or utc
+  --basis METRIC          total (includes cache reads) or fresh (new input)
+  --spike FACTOR          Sustained rate multiplier, 2–100 or off (default 3)
+  --check                 usage only, exit 2 at a limit or 3 for incomplete data
+  --alerts-only           Live budgets, print only alert transitions
+  --bell                  Live budgets, ring on new alerts
+
+Other options
   --root DIR              Discover only under this directory
   --provider NAME         Limit discovery to codex or claude
   --filter TEXT           Filter recent projects by name
@@ -37,6 +56,7 @@ const help = `Where Did My Tokens Go?   ·   wdmtg
   -v, --version           Print the installed version
   -h, --help              Show this help
 
+Limits are advisory. Only your wrapper can decide to skip the next run.
 Discovery is opt-in. File reports read one chosen log. No uploads.`;
 
 const fmt = (n: number) => n.toLocaleString('en-US');
@@ -142,6 +162,16 @@ export async function main(version: string) {
       version: { type: 'boolean', short: 'v' },
       demo: { type: 'boolean' },
       latest: { type: 'boolean' },
+      all: { type: 'boolean' },
+      current: { type: 'boolean' },
+      hourly: { type: 'string' },
+      daily: { type: 'string' },
+      day: { type: 'string' },
+      basis: { type: 'string' },
+      spike: { type: 'string' },
+      check: { type: 'boolean' },
+      'alerts-only': { type: 'boolean' },
+      bell: { type: 'boolean' },
       html: { type: 'string', short: 'o' },
       force: { type: 'boolean' },
       json: { type: 'boolean' },
@@ -165,6 +195,75 @@ export async function main(version: string) {
   if (f.markdown && f.json) throw Error('Choose either --markdown or --json.');
   if (f.force && (!f.html || !f.demo)) throw Error('--force requires --demo and --html.');
   if (f.html !== undefined && !/\.html$/i.test(f.html)) throw Error('Choose an output ending in .html.');
+  const aggregate = positionals[0] === 'usage' || (positionals[0] === 'watch' && (f.all || f.current));
+  if (aggregate) {
+    if (
+      positionals.length !== 1 ||
+      f.latest ||
+      f.html !== undefined ||
+      f.force ||
+      f.limit !== undefined ||
+      f.sort !== undefined
+    )
+      throw Error('Budget views do not accept a file, --latest, --limit, --sort or --html.');
+    const live = positionals[0] === 'watch';
+    let thread: string | undefined;
+    if (f.current) {
+      if (f.demo || f.all || f.provider !== undefined || f.filter !== undefined || f.root !== undefined)
+        throw Error('Use --current by itself to scope the scan to this Codex thread.');
+      thread = process.env.CODEX_THREAD_ID?.toLowerCase();
+      if (!thread || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(thread))
+        throw Error(
+          'No valid CODEX_THREAD_ID. Run --current in a local Codex shell or choose usage --provider codex.',
+        );
+    }
+    if (!live && (f.all || f.interval !== undefined || f['alerts-only'] || f.bell))
+      throw Error('Use watch --all or watch --current for live options.');
+    if (live && (f.markdown || f.check)) throw Error('Use usage for --check or --markdown.');
+    if (f.demo && (f.provider !== undefined || f.root !== undefined || f.filter !== undefined))
+      throw Error('Choose a demo or local sessions separately.');
+    if (f.root !== undefined && !f.root.trim()) throw Error('Choose a non-empty discovery directory.');
+    if (f.filter !== undefined && !f.filter.trim()) throw Error('Choose a non-empty project filter.');
+    if (f.provider !== undefined && f.provider !== 'codex' && f.provider !== 'claude')
+      throw Error('Choose codex or claude.');
+    const basis = f.basis ?? 'total',
+      day = f.day ?? 'rolling';
+    if (basis !== 'total' && basis !== 'fresh') throw Error('Choose total or fresh for --basis.');
+    if (day !== 'rolling' && day !== 'local' && day !== 'utc')
+      throw Error('Choose rolling, local or utc for --day.');
+    const hourly = tokenLimit(f.hourly),
+      daily = tokenLimit(f.daily);
+    if (f.check && !hourly && !daily) throw Error('Choose --hourly or --daily for --check.');
+    return runUsage({
+      live,
+      demo: !!f.demo,
+      json: !!f.json,
+      markdown: !!f.markdown,
+      check: !!f.check,
+      alertsOnly: !!f['alerts-only'],
+      bell: !!f.bell,
+      root: f.root,
+      filter: f.filter,
+      thread,
+      provider:
+        thread || f.provider === 'codex' ? 'Codex' : f.provider === 'claude' ? 'Claude Code' : undefined,
+      interval: numberOption(f.interval, f.demo ? 550 : 5000, 100, 60000, '--interval'),
+      spike: f.spike === 'off' ? null : numberOption(f.spike, 3, 2, 100, '--spike'),
+      hourly,
+      daily,
+      basis,
+      day,
+    });
+  }
+  if (
+    f.all ||
+    f.current ||
+    f.check ||
+    f.bell ||
+    f['alerts-only'] ||
+    [f.hourly, f.daily, f.basis, f.spike, f.day].some((v) => v !== undefined)
+  )
+    throw Error('Choose usage, watch --all or watch --current for budget options.');
   const command = !f.demo || positionals[0] === 'watch' ? positionals[0] : undefined;
   let watch = command === 'watch';
   const browse = command === 'list';

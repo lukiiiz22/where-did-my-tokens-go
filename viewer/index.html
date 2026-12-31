@@ -39,7 +39,7 @@
               <path d="M3 19V5h7l2 3h8v3M3 19l3-8h16l-3 8z" /></svg
             ><span data-i18n="open"></span>
           </button>
-          <input type="file" id="file" accept=".jsonl,.json,.ndjson,.zst" hidden />
+          <input type="file" id="file" multiple accept=".jsonl,.json,.ndjson,.zst" hidden />
         </div>
       </div>
     </header>
@@ -50,6 +50,7 @@
             <button id="local" hidden data-i18n="yourFile"></button>
             <button id="loop" data-i18n="loopDemo"></button>
             <button id="steady" data-i18n="steadyDemo"></button>
+            <button id="budgets" data-i18n="budgetTab"></button>
           </div>
           <span id="provider"></span>
         </div>
@@ -61,100 +62,161 @@
         ></span>
       </nav>
       <p role="status" id="status" hidden></p>
-      <p id="warning" role="status" hidden></p>
-      <div class="notice">
-        <div class="row">
-          <h2 id="finding"></h2>
-          <button id="jump"></button>
+      <section id="budgetPanel" hidden aria-labelledby="budgetHeading">
+        <div class="row budgetHead">
+          <div>
+            <h1 id="budgetHeading" data-i18n="budgetHeading"></h1>
+            <p id="budgetSource"></p>
+          </div>
+          <div class="segment" id="anchorButtons" hidden>
+            <button id="asOfLatest" data-i18n="asOfLatest"></button>
+            <button id="asOfOpen" data-i18n="asOfOpen"></button>
+          </div>
         </div>
-        <p id="advice"></p>
-      </div>
-      <div class="layout">
-        <section class="profile">
-          <div class="row">
-            <h1 data-i18n="profile"></h1>
-            <span class="micro" id="eventCount"></span>
-          </div>
-          <div class="total"><strong id="total"></strong><span id="units">tokens</span></div>
-          <div class="legend" id="legend"></div>
-          <div class="row chartNav">
-            <div class="segment" id="views">
-              <button id="timeline" data-i18n="timeline"></button>
-              <button id="flame" data-i18n="flame"></button>
-            </div>
-            <span class="micro" id="chartLabel"></span>
-          </div>
-          <div id="graphBox">
-            <canvas tabindex="0" id="graph" role="img"></canvas>
-            <div id="emptyGraph" hidden></div>
-          </div>
-          <div class="row inspector">
-            <div>
-              <div class="row group">
-                <h2 id="observation"></h2>
-                <span id="line" class="micro"></span>
+        <div class="layout">
+          <div class="profile">
+            <div class="row budgetTools">
+              <div class="segment">
+                <button id="basisTotal" data-i18n="basisTotal"></button>
+                <button id="basisFresh" data-i18n="basisFresh"></button>
               </div>
-              <p id="kind"></p>
+              <span class="micro" data-i18n="optionalLimit"></span>
             </div>
-            <div class="group">
-              <button id="prev" aria-label="Previous observation">←</button>
-              <button id="next" aria-label="Next observation">→</button>
+            <div id="meters"></div>
+            <p id="budgetError" role="status" hidden></p>
+            <div class="row budgetPlotHead">
+              <h2 data-i18n="paceHeading"></h2>
+              <span class="micro" id="rateStatus"></span>
             </div>
+            <div id="historyPlot"></div>
+            <div class="row ticks">
+              <span data-i18n="oneHourAgo"></span><span data-i18n="groupSize"></span
+              ><span data-i18n="windowEnd"></span>
+            </div>
+            <p id="rateEvidence"></p>
           </div>
-          <div id="breakdown"></div>
-          <div id="pairs" hidden>
-            <div class="row">
-              <h2 data-i18n="comparePairs"></h2>
-              <span class="micro" data-i18n="inMatrix"></span>
+          <div class="recurrence">
+            <h2 data-i18n="breakdownTitle"></h2>
+            <table id="budgetTable">
+              <thead>
+                <tr>
+                  <th data-i18n="client"></th>
+                  <th data-i18n="hour"></th>
+                  <th data-i18n="day"></th>
+                </tr>
+              </thead>
+              <tbody id="budgetRows"></tbody>
+            </table>
+            <div class="budgetDetails">
+              <h2 data-i18n="accountingTitle"></h2>
+              <p id="budgetInfo"></p>
+              <p id="budgetCoverage" role="status"></p>
+              <p data-i18n="budgetScope"></p>
             </div>
-            <div id="pairButtons"></div>
+            <button id="saveUsage" data-i18n="saveUsage"></button>
           </div>
-        </section>
-        <section class="recurrence">
+        </div>
+      </section>
+      <div id="singleReport">
+        <p id="warning" role="status" hidden></p>
+        <div class="notice">
           <div class="row">
-            <h2 data-i18n="overlap"></h2>
-            <span id="tools" class="micro"></span>
+            <h2 id="finding"></h2>
+            <button id="jump"></button>
           </div>
-          <p id="coverage" hidden></p>
-          <div class="row pairInfo">
-            <span id="rate"></span>
-            <div class="key">
-              <span data-i18n="low"></span><i></i><i></i><i></i><i></i><span data-i18n="high"></span>
+          <p id="advice"></p>
+        </div>
+        <div class="layout">
+          <section class="profile">
+            <div class="row">
+              <h1 data-i18n="profile"></h1>
+              <span class="micro" id="eventCount"></span>
             </div>
-          </div>
-          <div id="gridBox">
-            <canvas id="grid" tabindex="0" role="img"></canvas>
-            <div id="emptyGrid" hidden></div>
-          </div>
-          <div class="row ticks">
-            <span id="begin"></span><span data-i18n="selectCell"></span><span id="end"></span>
-          </div>
-          <div id="pair"></div>
-          <p id="compare"></p>
-        </section>
-      </div>
-      <details id="diagnostics" hidden>
-        <summary></summary>
-        <div id="checks"></div>
-      </details>
-      <details id="checkCoverage">
-        <summary></summary>
-        <div id="checkRows"></div>
-        <p id="checkEvidence"></p>
-      </details>
-      <details id="notes">
-        <summary></summary>
-        <div id="methods"></div>
-      </details>
-      <div id="notesExport" class="row">
-        <button id="note" data-i18n="downloadNote"></button>
-        <span data-i18n="notePrivacy"></span>
+            <div class="total"><strong id="total"></strong><span id="units">tokens</span></div>
+            <div class="legend" id="legend"></div>
+            <div class="row chartNav">
+              <div class="segment" id="views">
+                <button id="timeline" data-i18n="timeline"></button>
+                <button id="flame" data-i18n="flame"></button>
+              </div>
+              <span class="micro" id="chartLabel"></span>
+            </div>
+            <div id="graphBox">
+              <canvas tabindex="0" id="graph" role="img"></canvas>
+              <div id="emptyGraph" hidden></div>
+            </div>
+            <div class="row inspector">
+              <div>
+                <div class="row group">
+                  <h2 id="observation"></h2>
+                  <span id="line" class="micro"></span>
+                </div>
+                <p id="kind"></p>
+              </div>
+              <div class="group">
+                <button id="prev" aria-label="Previous observation">←</button>
+                <button id="next" aria-label="Next observation">→</button>
+              </div>
+            </div>
+            <div id="breakdown"></div>
+            <div id="pairs" hidden>
+              <div class="row">
+                <h2 data-i18n="comparePairs"></h2>
+                <span class="micro" data-i18n="inMatrix"></span>
+              </div>
+              <div id="pairButtons"></div>
+            </div>
+          </section>
+          <section class="recurrence">
+            <div class="row">
+              <h2 data-i18n="overlap"></h2>
+              <span id="tools" class="micro"></span>
+            </div>
+            <p id="coverage" hidden></p>
+            <div class="row pairInfo">
+              <span id="rate"></span>
+              <div class="key">
+                <span data-i18n="low"></span><i></i><i></i><i></i><i></i><span data-i18n="high"></span>
+              </div>
+            </div>
+            <div id="gridBox">
+              <canvas id="grid" tabindex="0" role="img"></canvas>
+              <div id="emptyGrid" hidden></div>
+            </div>
+            <div class="row ticks">
+              <span id="begin"></span><span data-i18n="selectCell"></span><span id="end"></span>
+            </div>
+            <div id="pair"></div>
+            <p id="compare"></p>
+          </section>
+        </div>
+        <details id="diagnostics" hidden>
+          <summary></summary>
+          <div id="checks"></div>
+        </details>
+        <details id="checkCoverage">
+          <summary></summary>
+          <div id="checkRows"></div>
+          <p id="checkEvidence"></p>
+        </details>
+        <details id="notes">
+          <summary></summary>
+          <div id="methods"></div>
+        </details>
+        <div id="notesExport" class="row">
+          <button id="note" data-i18n="downloadNote"></button>
+          <span data-i18n="notePrivacy"></span>
+        </div>
       </div>
       <footer class="row"><span>wdmtg · {{VERSION}}</span><span data-i18n="dropHint"></span></footer>
     </main>
     <div id="drop" hidden></div>
-    <script id="initial" type="application/json">/* REPORT */</script>
-    <script id="translations" type="application/json">/* LOCALES */</script>
+    <script id="initial" type="application/json">
+      /* REPORT */
+    </script>
+    <script id="translations" type="application/json">
+      /* LOCALES */
+    </script>
     <script id="program" type="module">
       /* APP */
     </script>

@@ -20,5 +20,7 @@ jobs:
           package-manager-cache: false
       - run: npm ci --ignore-scripts
       - run: npm test
+      - run: node scripts/verify-budgets.mjs && node scripts/verify-rates.mjs
+        if: matrix.node == 24
       - run: npm run demo
       - run: npm pack --dry-run

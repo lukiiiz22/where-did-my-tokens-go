@@ -28,7 +28,7 @@ main {
   margin-bottom: clamp(30px, 4.2vh, 52px);
   animation: appear 0.38s both;
 }
-.headline h1 {
+.headline :is(h1, h2) {
   font-size: clamp(40px, 5.3vw, 74px);
   letter-spacing: -0.04em;
   font-weight: 650;
@@ -457,7 +457,7 @@ main {
   .stage {
     padding: 30px 5% 40px;
   }
-  .headline h1 {
+  .headline :is(h1, h2) {
     font-size: clamp(36px, 9.5vw, 47px);
     max-width: 10.6em;
     margin: auto;
@@ -576,7 +576,7 @@ main {
   .headline {
     margin-bottom: 24px;
   }
-  .headline h1 {
+  .headline :is(h1, h2) {
     font-size: clamp(40px, 5vw, 59px);
   }
   #timeline {
@@ -599,7 +599,7 @@ main {
   .headline {
     margin-bottom: 22px;
   }
-  .headline h1 {
+  .headline :is(h1, h2) {
     font-size: clamp(31px, 8vw, 40px);
   }
   .headline p {

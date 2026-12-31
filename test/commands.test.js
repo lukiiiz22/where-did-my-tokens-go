@@ -58,3 +58,42 @@ test('the replay pairs each Copy button with its exact, selectable command', asy
   );
   assert.equal(new Set(rows.map((match) => match[1])).size, 3);
 });
+
+test('budget examples use explicit scope and convert untrusted limits to whole tokens', async () => {
+  const { budgetCommands } = await import('../lib/commands.js');
+  assert.deepEqual(budgetCommands('total'), {
+    sample: 'npx where-did-my-tokens-go watch --all --demo',
+    live: 'npx where-did-my-tokens-go watch --all',
+  });
+  assert.equal(
+    budgetCommands('fresh', '120k', '2.1M').live,
+    'npx where-did-my-tokens-go watch --all --basis fresh --hourly 120000 --daily 2100000',
+  );
+  assert.throws(() => budgetCommands('total', '22 extra'), /budget/);
+});
+
+test('the published replay uses the CLI engine at every minute with a separate cache-aware comparison', async () => {
+  await import('../pages/build.js');
+  const html = await readFile(new URL('../dist/pages/index.html', import.meta.url), 'utf8');
+  const { pace } = JSON.parse(
+    html.match(/<script id="data" type="application\/json">([\s\S]*?)<\/script>/)[1],
+  );
+  for (const basis of ['total', 'fresh']) {
+    const replay = pace[basis];
+    assert.equal(replay.frames.length, 46);
+    assert.equal(replay.firstSpike, basis === 'total' ? 43 : -1);
+    const args = ['usage', '--demo', '--json', '--basis', basis];
+    const run = spawnSync(process.execPath, [cli, ...args], { encoding: 'utf8' });
+    assert.equal(run.status, 0, run.stderr);
+    const { day, hour, rate } = JSON.parse(run.stdout);
+    const goal = replay.frames.at(-1);
+    assert.equal(goal.tokens, hour[basis]);
+    assert.equal(goal.day, day[basis]);
+    assert.equal(goal.multiple, rate.multiple);
+    assert.equal(goal.multiple, basis === 'total' ? 8 : 2);
+    assert.equal(day[basis], basis === 'total' ? 200000 : 28000);
+    assert.equal(replay.hourly, hour.budget.limit);
+    assert.equal(replay.daily, day.budget.limit);
+  }
+  assert.doesNotMatch(html, /\b(?:fetch|sendBeacon|WebSocket|XMLHttpRequest)\s*\(|<script src=/);
+});

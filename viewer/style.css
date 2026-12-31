@@ -577,12 +577,12 @@ footer {
   font-size: 13px;
 }
 @media (max-width: 790px) {
-  .recurrence {
+  #singleReport .recurrence {
     order: -1;
     border-top: 0;
     padding-top: 0;
   }
-  .profile {
+  #singleReport .profile {
     border-top: 1px solid var(--line);
     padding-top: 20px;
   }
@@ -690,5 +690,160 @@ footer {
   }
   #checkRows span:empty {
     display: none;
+  }
+}
+
+/* The budget view is a snapshot of a selection, separate from the tool matrix. */
+#files,
+.budgetHead,
+.budgetTools,
+.budgetPlotHead {
+  flex-wrap: wrap;
+}
+.budgetHead {
+  margin: 0 0 22px;
+}
+.budgetHead h1 {
+  font-size: clamp(26px, 3.2vw, 42px);
+  line-height: 1.15;
+  letter-spacing: -0.04em;
+}
+.budgetHead p,
+#rateEvidence,
+.budgetDetails p,
+.meter p {
+  color: var(--dim);
+  margin-top: 8px;
+}
+.budgetTools {
+  padding-bottom: 8px;
+}
+.meter {
+  padding: 14px 0;
+}
+.meter .row {
+  flex-wrap: wrap;
+}
+.meter strong {
+  font-size: clamp(30px, 4vw, 48px);
+  letter-spacing: -0.05em;
+  line-height: 1.15;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.meter label {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-weight: 550;
+}
+.meter input {
+  background: var(--bg);
+  border: 1px solid #39434c;
+  color: var(--ink);
+  font: 14px var(--mono);
+  border-radius: 5px;
+  padding: 10px;
+  max-width: 120px;
+  text-align: right;
+}
+.meter input:focus-visible {
+  outline: 2px solid var(--mint);
+  outline-offset: 2px;
+}
+.meter input[aria-invalid='true'] {
+  border-color: var(--warm);
+}
+.gauge {
+  margin-top: 10px;
+  height: 6px;
+  background: #24323b;
+  overflow: hidden;
+  border-radius: 3px;
+}
+.gauge i {
+  display: block;
+  height: 100%;
+  background: var(--mint);
+  transition: width 0.18s ease-out;
+}
+.gauge[data-level='reached'] i,
+.gauge[data-level='near'] i {
+  background: var(--warm);
+}
+.gauge[data-level='reached'] + p,
+.gauge[data-level='near'] + p,
+#budgetError,
+#budgetPanel .high {
+  color: var(--warm);
+}
+.budgetPlotHead {
+  margin-top: 22px;
+}
+#historyPlot {
+  height: clamp(110px, 16vh, 155px);
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 2.4%;
+  align-items: end;
+  margin: 16px auto 8px;
+  border-bottom: 1px solid #40535f;
+  background: repeating-linear-gradient(to top, transparent 0 calc(25% - 1px), #25333b calc(25% - 1px) 25%);
+}
+#historyPlot span {
+  display: block;
+  background: var(--mint);
+  border-radius: 2px 2px 0 0;
+}
+#historyPlot span.zero {
+  background: var(--line);
+}
+.budgetPlotHead:has(.high) + #historyPlot span:last-child {
+  background: var(--warm);
+}
+#budgetTable {
+  margin: 16px 0;
+  width: 100%;
+  border-collapse: collapse;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  font-size: 14px;
+}
+#budgetTable th,
+#budgetTable td {
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+#budgetTable th {
+  font-weight: 550;
+}
+#budgetTable th:first-child {
+  text-align: left;
+}
+#budgetTable thead,
+#budgetTable .component {
+  color: var(--dim);
+  font-size: 13px;
+}
+.budgetDetails {
+  margin: 28px 0 22px;
+}
+#saveUsage {
+  color: var(--mint);
+}
+@media (max-width: 790px) {
+  .meter input {
+    font-size: 16px;
+  }
+  #budgetTable {
+    table-layout: fixed;
+  }
+  .budgetHead {
+    margin-bottom: 18px;
+  }
+  #files button {
+    padding-inline: 10px;
   }
 }
