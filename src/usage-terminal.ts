@@ -106,7 +106,9 @@ function message(s: Summary, a: BudgetAlert) {
   if (a.kind === 'coverage') return coverageLine(s);
   const label = a.kind === 'hour' ? 'Hourly' : 'Daily';
   const b = s[a.kind].budget!;
-  if (a.state === 'clear') return label + ' budget below the previous alert level';
+  if (a.state === 'clear') return label + ' budget alert cleared';
+  if (a.state === 'below-limit')
+    return label + ' usage below limit · ' + fmt(b.used) + ' / ' + fmt(b.limit) + ' ' + units(s);
   return (
     label +
     ' budget ' +
@@ -298,7 +300,8 @@ export async function runUsage(options: Command) {
         if (options.check) process.exitCode = budgetExitCode(s);
         return;
       }
-      if (options.bell && s.alerts.some((a) => a.state !== 'clear')) process.stderr.write('\x07');
+      if (options.bell && s.alerts.some((a) => a.state !== 'clear' && a.state !== 'below-limit'))
+        process.stderr.write('\x07');
       if (screen) {
         redraw();
         continue;

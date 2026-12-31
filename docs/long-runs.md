@@ -32,7 +32,7 @@ This example warns at 800,000 tokens and reaches the hourly limit at 1,000,000. 
 | `--alerts-only` | Print alert changes instead of refreshing the dashboard. Combine with `--json` for scripts. |
 | `--bell` | Emit a terminal bell on new alerts. Whether it makes a sound depends on your terminal. |
 
-Use a positive whole count or a decimal suffix (`k`, `m` or `b`). For example, `1.5m` means 1,500,000 tokens. The terminal estimates when a reached budget will drop below the limit **if no more usage arrives**. Alerts fire when a limit first reaches 80% or 100%. A little headroom prevents repeated alerts as old events leave the window.
+Use a positive whole count or a decimal suffix (`k`, `m` or `b`). For example, `1.5m` means 1,500,000 tokens. The terminal estimates when a reached budget will drop below the limit **if no more usage arrives**. Alerts fire when a limit first reaches 80% or 100%. A little headroom prevents repeated alerts as old events leave the window. Falling below 95% after reaching a limit produces `below-limit` if the warning is still active. Falling below 75% clears the warning with a single `clear`. Neither recovery rings the bell.
 
 Press **D** in the full-screen monitor to see up to five top sessions ranked by hourly usage. This view can show local project names. Press **D** again to hide them before sharing your screen. Names are omitted from the exit summary, pipes, JSON and Markdown.
 

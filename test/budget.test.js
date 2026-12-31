@@ -178,7 +178,7 @@ test('limits alert on transitions, with headroom to rearm', () => {
     [],
     [],
     [],
-    ['clear'],
+    ['below-limit'],
     ['reached'],
     ['clear'],
     ['near'],
@@ -281,4 +281,31 @@ test('open-turn usage is limited to the last 24 hours and excludes earlier histo
   assert.equal(v.activity.openTurns, 2);
   assert.equal(v.activity.sinceOpen.total, 70);
   assert.equal(v.activity.sinceOpen.cappedAt24h, true);
+});
+
+test('one budget episode produces one clear even when use drops in stages', () => {
+  const notify = budgetNotifier();
+  const run = (used) => notify(view([point(now, used)], { hourly: 100 }), false, now).map((a) => a.state);
+  assert.deepEqual([100, 95, 90, 79, 81, 75, 70, 68, 80, 100, 0].map(run), [
+    ['reached'],
+    [],
+    ['below-limit'],
+    [],
+    [],
+    [],
+    ['clear'],
+    [],
+    ['near'],
+    ['reached'],
+    ['clear'],
+  ]);
+});
+
+test('a new calendar day clears the prior warning latch even inside the hysteresis band', () => {
+  const notify = budgetNotifier();
+  const run = (used, t) =>
+    notify(view([point(t, used)], { daily: 100, day: 'utc' }, t), false, t).map((x) => x.state);
+  assert.deepEqual(run(99, now), ['near']);
+  assert.deepEqual(run(79, now + 1), ['clear']);
+  assert.deepEqual(run(82, now + 2), ['near']);
 });

@@ -261,7 +261,7 @@ export function measure(
 
 export type Measurement = ReturnType<typeof measure>;
 export type BudgetAlert =
-  | { kind: 'hour' | 'day'; state: 'near' | 'reached' | 'clear' }
+  | { kind: 'hour' | 'day'; state: 'near' | 'reached' | 'below-limit' | 'clear' }
   | { kind: 'rate'; state: 'spike' | 'clear' }
   | { kind: 'coverage'; state: 'partial' | 'clear' };
 
@@ -281,16 +281,24 @@ export function budgetNotifier() {
       if (kind === 'day' && view.day.mode !== 'rolling') {
         const { rollover } = dayWindow(now, view.day.mode);
         // A new day can start over budget before the first wake-up poll.
-        if (rollover !== midnight && b.state !== 'ok') previous.day = 0;
+        if (rollover !== midnight) {
+          if (previous.day && b.state === 'ok') alerts.push({ kind, state: 'clear' });
+          previous.day = 0;
+        }
         midnight = rollover;
       }
       const level = b.state === 'reached' ? 2 : b.state === 'near' ? 1 : 0;
       if (level > previous[kind]) {
         alerts.push({ kind, state: level === 2 ? 'reached' : 'near' });
         previous[kind] = level;
-      } else if (previous[kind] && b.used < b.limit * (previous[kind] === 2 ? 0.95 : 0.75)) {
-        previous[kind] = level;
+      } else if (previous[kind] && b.used < b.limit * 0.75) {
+        previous[kind] = 0;
         alerts.push({ kind, state: 'clear' });
+      } else if (previous[kind] === 2 && b.used < b.limit * 0.95) {
+        // Re-arm the hard threshold independently. A single episode gets
+        // exactly one clear, even when tokens expire over several polls.
+        previous[kind] = 1;
+        alerts.push({ kind, state: 'below-limit' });
       }
     }
     // A moving bucket can lose and regain evidence while the same burst is
