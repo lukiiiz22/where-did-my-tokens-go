@@ -71,7 +71,7 @@ let worker,
   latest,
   failure,
   stopping = false;
-const counters = { samples: 0, frames: 0, pauses: 0, gaps: 0, spikes: 0, limits: 0 };
+const counters = { samples: 0, frames: 0, pauses: 0, gaps: 0, delayedPolls: 0, spikes: 0, limits: 0 };
 const stop = new AbortController();
 const end = () => stop.abort();
 process.once('SIGINT', end);
@@ -138,12 +138,17 @@ try {
       const mark = elapsed % 37 === 0 ? row(now - 1500, 'compacted', {}) : '';
       appendFileSync(path, mark + receipt(now - 1000, tick >= 15 && tick < 23 ? 800 : 100));
     } else counters.pauses++;
-    const deadline = Date.now() + 18000;
-    while (!stop.signal.aborted && !matches(latest, Date.now()) && Date.now() < deadline)
+    // The budget clock must keep moving during host sleep. The verifier
+    // must give the child a chance to poll after waking. Count actual
+    // attempts instead of expiring the whole wait while both are paused.
+    const converged = () => matches(latest, Date.now()) && (tick !== 73 || latest.activity.state === 'quiet');
+    for (let attempt = 0; attempt < 72 && !stop.signal.aborted && !converged(); attempt++) {
+      const before = Date.now();
       await delay(250, undefined, { signal: stop.signal });
+      if (Date.now() - before > 3000) counters.delayedPolls++;
+    }
     if (stop.signal.aborted) break;
-    assert.ok(matches(latest, Date.now()), 'Usage did not converge at minute ' + elapsed);
-    if (tick === 73) assert.equal(latest.activity.state, 'quiet');
+    assert.ok(converged(), 'Usage did not converge at minute ' + elapsed);
     counters.samples++;
     if (elapsed % 15 === 0) console.log('Minute', elapsed, JSON.stringify(counters));
     await delay(Math.max(1, Math.min(until, start + (elapsed + 1) * minute) - Date.now()), undefined, {
@@ -155,10 +160,15 @@ try {
 } finally {
   stopping = true;
   if (worker && worker.exitCode === null) worker.kill('SIGINT');
-  if (exited) await exited;
+  if (exited) {
+    const [code, signal] = await exited;
+    if (!failure && !stop.signal.aborted && (code !== 0 || signal))
+      failure = new Error('The test monitor did not exit cleanly.');
+  }
   rmSync(root, { recursive: true, force: true });
 }
 if (failure) throw failure;
+counters.gaps = Math.max(counters.gaps, minutes - counters.samples);
 if (stop.signal.aborted) throw Error('Run interrupted.');
 console.log(
   'Complete',
