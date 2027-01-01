@@ -69,7 +69,10 @@ function initPace(traces) {
       code.textContent = 'Check the limits below.';
       return;
     }
-    const words = budgetCommands(basis, ...limits)[mode].split(/ (?=--)/);
+    // Only the build selects the installed package. No query parameters or user input.
+    const words = budgetCommands(basis, ...limits)
+      [mode].replace(/^npx \S+/, () => 'npx ' + code.dataset.distribution)
+      .split(/ (?=--)/);
     words.forEach((word, i) => {
       if (i) code.append(' ');
       const span = document.createElement('span');

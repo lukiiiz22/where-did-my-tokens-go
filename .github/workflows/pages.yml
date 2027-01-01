@@ -30,7 +30,17 @@ jobs:
           package-manager-cache: false
       - run: npm ci --ignore-scripts
       - run: npm test
-      - run: npm run pages
+      - name: Use a published CLI for the interactive replay
+        run: |
+          version="$(node -p 'require("./package.json").version')"
+          latest="$(npm view where-did-my-tokens-go dist-tags.latest --registry=https://registry.npmjs.org/ --fetch-retries=1 --fetch-timeout=10000 || true)"
+          if [ "$latest" = "$version" ]; then
+            npm run pages
+          else
+            archive="https://github.com/lukiiiz22/where-did-my-tokens-go/releases/download/v$version/where-did-my-tokens-go-$version.tgz"
+            curl --proto '=https' --proto-redir '=https' --fail --silent --show-error --location --head --retry 2 --max-time 30 "$archive" >/dev/null
+            npm run pages -- --release-archive
+          fi
       - uses: actions/upload-pages-artifact@v5
         with:
           path: dist/pages

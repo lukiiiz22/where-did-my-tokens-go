@@ -109,7 +109,11 @@ assert.deepEqual(
   [[12, 47, 4]],
 );
 const read = (name) => readFile(new URL(name, import.meta.url), 'utf8');
-const { version } = JSON.parse(await read('../package.json'));
+const { name, version } = JSON.parse(await read('../package.json'));
+const distribution = process.argv.includes('--release-archive')
+  ? `https://github.com/lukiiiz22/${name}/releases/download/v${version}/${name}-${version}.tgz`
+  : name;
+
 const note = await read('example.md');
 assert.doesNotMatch(note, /<\/script/i);
 const styles = (await read('replay.css')) + '\n' + (await read('pace.css'));
@@ -123,7 +127,7 @@ const paceScript = await build({
   charset: 'utf8',
 });
 const script = (await read('replay.js')) + '\n' + paceScript.outputFiles[0].text;
-const hero = await read('pace.html');
+const hero = (await read('pace.html')).replaceAll('{{DISTRIBUTION}}', distribution);
 assert.doesNotMatch(script, /<\/script/i);
 
 // Render the commands as selectable text even when the Clipboard API is unavailable.

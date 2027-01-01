@@ -300,6 +300,10 @@
   color: #dce6e9;
   font: 14px/1.5 var(--mono);
 }
+#paceCommand[data-distribution^='https:'] span:first-child {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 #paceCommand span {
   white-space: nowrap;
 }

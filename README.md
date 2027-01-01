@@ -4,10 +4,10 @@ See how fast **Codex** and **Claude Code** use tokens across sessions. Set rolli
 
 [**Try the interactive replay**](https://lukiiiz22.github.io/where-did-my-tokens-go/) · [Watch your own session](#watch-your-own-session) · [Long-running agents](docs/long-runs.md) · [Offline HTML viewer](https://github.com/lukiiiz22/where-did-my-tokens-go/releases/latest/download/wdmtg.html)
 
-Try a synthetic restart with Node.js 20 or newer. This command reads no session files.
+Try a synthetic restart with Node.js 20 or newer. This command installs the [v0.4.0 GitHub release](https://github.com/lukiiiz22/where-did-my-tokens-go/releases/tag/v0.4.0) and reads no session files. Use the same archive URL for the budget commands while the npm release is pending.
 
 ```sh
-npx where-did-my-tokens-go watch --all --demo
+npx https://github.com/lukiiiz22/where-did-my-tokens-go/releases/download/v0.4.0/where-did-my-tokens-go-0.4.0.tgz watch --all --demo
 ```
 
 <picture>
@@ -22,26 +22,26 @@ npx where-did-my-tokens-go watch --all --demo
 Get a snapshot of the last hour and the last 24 hours across local sessions.
 
 ```sh
-npx where-did-my-tokens-go usage
+npx https://github.com/lukiiiz22/where-did-my-tokens-go/releases/download/v0.4.0/where-did-my-tokens-go-0.4.0.tgz usage
 ```
 
 Keep one monitor open across agent restarts. Replace the example budgets with your own token counts. Press **D** for the top sessions and local project names, or **Q** to quit.
 
 ```sh
-npx where-did-my-tokens-go watch --all --hourly 1m --daily 5m
+npx https://github.com/lukiiiz22/where-did-my-tokens-go/releases/download/v0.4.0/where-did-my-tokens-go-0.4.0.tgz watch --all --hourly 1m --daily 5m
 ```
 
 | What you want to know | What to use |
 | --- | --- |
 | How much new input did the agent send? | Add `--basis fresh` to measure budgets and rate changes on fresh input alone. The default includes cache reads, writes and output. |
-| What has this Codex thread used? | Run `npx where-did-my-tokens-go usage --current` **inside a local Codex shell**. See open-turn age, recent compactions and usage since the recorded start, capped at 24 hours. |
+| What has this Codex thread used? | Run `npx https://github.com/lukiiiz22/where-did-my-tokens-go/releases/download/v0.4.0/where-did-my-tokens-go-0.4.0.tgz usage --current` **inside a local Codex shell**. See open-turn age, recent compactions and usage since the recorded start, capped at 24 hours. |
 | Can my wrapper launch another run? | Use `usage --check --hourly 1m --daily 5m`. Exit 2 means a budget was reached. Exit 3 means there was insufficient evidence to clear the check. |
 | How can I watch overnight? | Add `--alerts-only --json` to `watch --all` for changes in alert state, or `--bell` for a terminal bell. |
 | How can I narrow the scope? | Add `--provider codex`, `--provider claude`, `--filter project` or `--root DIR`. |
 
 Limits are advisory. Your agent keeps running unless your own wrapper decides otherwise. The monitor uses time-stamped records and reports coverage gaps. Token counts cannot establish cost, remaining plan quota or whether the agent made progress.
 
-[Read the long-run guide](docs/long-runs.md) for a wrapper example, calendar days, rate thresholds and the limits of local logs. From a clone of this repository, run `npm ci --ignore-scripts && npm run build` and use `node bin/wdmtg.js` in place of `npx where-did-my-tokens-go`. To try the published package from a clone, use `npx where-did-my-tokens-go@latest`.
+[Read the long-run guide](docs/long-runs.md) for a wrapper example, calendar days, rate thresholds and the limits of local logs. From a clone of this repository, run `npm ci --ignore-scripts && npm run build` and use `node bin/wdmtg.js` in place of `npx where-did-my-tokens-go`.
 
 ## Inspect a possible loop
 
