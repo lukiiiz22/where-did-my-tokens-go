@@ -5,9 +5,9 @@ An agent can exit successfully, restart and keep using tokens. Keep the monitor 
 ## Start with a snapshot
 
 ```sh
-npx https://github.com/lukiiiz22/where-did-my-tokens-go/releases/download/v0.4.0/where-did-my-tokens-go-0.4.0.tgz usage
-npx https://github.com/lukiiiz22/where-did-my-tokens-go/releases/download/v0.4.0/where-did-my-tokens-go-0.4.0.tgz usage --provider codex --basis fresh
-npx https://github.com/lukiiiz22/where-did-my-tokens-go/releases/download/v0.4.0/where-did-my-tokens-go-0.4.0.tgz usage --filter my-project --markdown
+npx where-did-my-tokens-go usage
+npx where-did-my-tokens-go usage --provider codex --basis fresh
+npx where-did-my-tokens-go usage --filter my-project --markdown
 ```
 
 `usage` reads supported recent logs in the Codex sessions and Claude Code projects directories. It groups observations by client and logical session. You can restrict the scan to a directory with `--root DIR`, or use `--filter TEXT` to match the final directory name recorded in the log. Matching ignores case. A name can match several projects. Project filters operate on metadata after opening a file.
@@ -17,7 +17,7 @@ The total includes fresh input, cache reads, cache writes when available, and ou
 ## Keep watching across restarts
 
 ```sh
-npx https://github.com/lukiiiz22/where-did-my-tokens-go/releases/download/v0.4.0/where-did-my-tokens-go-0.4.0.tgz watch --all --hourly 1m --daily 5m
+npx where-did-my-tokens-go watch --all --hourly 1m --daily 5m
 ```
 
 This example warns at 800,000 tokens and reaches the hourly limit at 1,000,000. The daily limit is 5,000,000. For an unbudgeted view, omit both flags. New sessions join automatically. Concurrent usage counts toward the same selected budget. To look for a repeated command inside one session, use `watch --latest --provider codex` or `watch --latest --provider claude`.
@@ -45,7 +45,7 @@ Press **Q** in the full-screen monitor or **Ctrl+C** in a pipeline. Stopping the
 From a command running **inside the target local Codex thread**, try this one-shot check.
 
 ```sh
-npx https://github.com/lukiiiz22/where-did-my-tokens-go/releases/download/v0.4.0/where-did-my-tokens-go-0.4.0.tgz usage --current --json
+npx where-did-my-tokens-go usage --current --json
 ```
 
 `--current` uses [the thread ID in the shell environment](https://github.com/openai/codex/blob/cfbdbdcc4a6308425c91e70d30fca332f1bdd530/codex-rs/exec-server/README.md) to narrow discovery before opening files. It checks the ID inside the log as well. It never falls back to the newest session. If the environment lacks `CODEX_THREAD_ID`, use `usage --provider codex` from a separate terminal. `watch --current` follows only the matching thread and needs to remain running.
@@ -64,7 +64,7 @@ A selection can contain up to 64 files and 128 MiB combined, both before and aft
 
 ## Check before another run
 
-Use a single snapshot in a wrapper. For a repeatable unattended command, install a reviewed version once, for example `npm install -g https://github.com/lukiiiz22/where-did-my-tokens-go/releases/download/v0.4.0/where-did-my-tokens-go-0.4.0.tgz`. This example calls the installed `wdmtg` binary. Save it in a shell script and pass the command to run as arguments.
+Use a single snapshot in a wrapper. For a repeatable unattended command, install a reviewed version once, for example `npm install -g where-did-my-tokens-go@0.4.0`. This example calls the installed `wdmtg` binary. Save it in a shell script and pass the command to run as arguments.
 
 ```sh
 #!/bin/sh
